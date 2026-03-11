@@ -572,38 +572,7 @@ def get_quiz_result(quiz_id: int, result_id: int, db: Session = Depends(get_db))
     )
 
 
-# ✅ LIST ALL QUIZZES (For admin/analytics)
-@router.get("")
-def list_quizzes(
-    company: str = None,
-    track: str = None,
-    skip: int = 0,
-    limit: int = 50,
-    db: Session = Depends(get_db)
-):
-    """List all quizzes with optional filtering"""
-    query = db.query(Quiz)
-    
-    if company:
-        query = query.filter(Quiz.company == company)
-    if track:
-        query = query.filter(Quiz.track == track)
-    
-    quizzes = query.offset(skip).limit(limit).all()
-    return [
-        {
-            "id": q.id,
-            "company": q.company,
-            "track": q.track,
-            "topic": q.topic,
-            "difficulty": q.difficulty,
-            "question_count": q.question_count,
-            "created_at": q.created_at.isoformat()
-        }
-        for q in quizzes
-    ]
 
-    
     # Save individual answers
     for answer_item in request.answers:
         question = question_map.get(answer_item.question_id)

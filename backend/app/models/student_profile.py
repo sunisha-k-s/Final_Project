@@ -1,5 +1,5 @@
 from sqlalchemy import Column, Integer, String, Float, ForeignKey
-from sqlalchemy.dialects.postgresql import ARRAY
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import relationship
 from app.database.base import Base
 
@@ -17,6 +17,6 @@ class StudentProfile(Base):
     current_year = Column(String, nullable=False)
     graduation_year = Column(Integer, nullable=False)
     cgpa = Column(Float, nullable=False)
-    skills = Column(ARRAY(String), nullable=True)
+    skills = Column(JSONB, nullable=True)
 
     user = relationship("User", back_populates="student_profile")

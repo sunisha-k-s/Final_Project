@@ -10,7 +10,7 @@ from sqlalchemy import desc, and_
 
 from app.core.config import settings
 from app.models.chatbot_log import ChatbotLog
-from app.models.student_profiles import StudentProfile
+from app.models.student_profile import StudentProfile
 from app.models.quiz_result import QuizResult
 from app.models.quiz import Quiz
 

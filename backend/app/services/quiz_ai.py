@@ -1,5 +1,5 @@
 from sqlalchemy.orm import Session
-from app.core.openai_client import call_openai  # Now uses Gemini internally
+from app.core.gemini_client import call_gemini
 from app.models.quiz import Quiz
 from app.models.question import Question
 from app.schemas.quiz import AIQuestionRequest, QuizCreateResponse, QuestionView
@@ -184,10 +184,10 @@ def generate_ai_questions(request: AIQuestionRequest, db: Session) -> Quiz:
             db.commit()
             return quiz
         
-        # Step 1: Call OpenAI
+        # Step 1: Call Gemini
         logger.info(f"Generating {request.num_questions} questions via AI")
         prompt = build_prompt(request)
-        raw_output = call_openai(prompt)
+        raw_output = call_gemini(prompt)
         
         logger.info(f"AI Response received: {len(raw_output)} chars")
         

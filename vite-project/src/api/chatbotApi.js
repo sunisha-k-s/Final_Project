@@ -14,7 +14,7 @@ import axios from "./axiosConfig";
  */
 export const sendChatMessage = async (message) => {
   try {
-    const response = await axios.post("/chatbot/message", {
+    const response = await axios.post("/api/chatbot/chat", {
       message,
     });
 
@@ -31,8 +31,8 @@ export const sendChatMessage = async (message) => {
  */
 export const getChatHistory = async () => {
   try {
-    const response = await axios.get("/chatbot/history");
-    return response.data;
+    const response = await axios.get("/api/chatbot/history");
+    return response.data?.items || [];
   } catch (error) {
     console.error("Error fetching chat history:", error);
     throw error;
@@ -45,7 +45,7 @@ export const getChatHistory = async () => {
  */
 export const clearChatHistory = async () => {
   try {
-    const response = await axios.delete("/chatbot/history");
+    const response = await axios.delete("/api/chatbot/history");
     return response.data;
   } catch (error) {
     console.error("Error clearing chat history:", error);

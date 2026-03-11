@@ -4,7 +4,7 @@ Generates company-specific questions at scale
 """
 from typing import List, Dict
 from sqlalchemy.orm import Session
-from app.core.openai_client import call_openai  # Now uses Gemini internally
+from app.core.gemini_client import call_gemini
 from app.models.question import Question
 from app.utils.logger import logger
 import json
@@ -72,7 +72,7 @@ def generate_questions_batch(
     Returns list of question dicts ready for DB insertion
     """
     questions = []
-    batch_size = 50  # OpenAI works better with smaller batches
+    batch_size = 50  # Keep smaller batches to reduce token pressure.
     
     # Generate in batches to avoid token limits
     for i in range(0, count, batch_size):
@@ -91,7 +91,7 @@ def generate_questions_batch(
             
             logger.info(f"Generating batch {i//batch_size + 1}: {current_batch_size} questions for {topic}")
             
-            response = call_openai(prompt)
+            response = call_gemini(prompt)
             
             # Parse JSON response
             try:

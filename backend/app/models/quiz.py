@@ -1,4 +1,5 @@
 from sqlalchemy import Column, Integer, String
+from sqlalchemy.orm import relationship
 from app.database.base import Base
 
 class Quiz(Base):
@@ -6,3 +7,5 @@ class Quiz(Base):
 
     id = Column(Integer, primary_key=True)
     title = Column(String, nullable=False)
+
+    results = relationship("QuizResult", back_populates="quiz")

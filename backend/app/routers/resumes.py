@@ -11,7 +11,7 @@ from app.models.student_profile import StudentProfile
 from app.models.resume import Resume
 from app.services.ai_resume_builder import build_personalized_resume, AIResumeBuilder
 
-router = APIRouter(tags=["Resume Builder"])
+router = APIRouter(prefix="/resume", tags=["Resume Builder"])
 
 # GET endpoints for retrieving data
 @router.get("/primary-details")

@@ -55,21 +55,26 @@ def register(data: RegisterSchema, db: Session = Depends(get_db)):
         db.add(profile)
         db.commit()
 
-        # 5️⃣ Create an initial resume record so resume page can pre-fill
-        from app.models.resume import Resume
+        # 5️⃣ Create an initial resume record so resume page can pre-fill.
+        # Older PostgreSQL schemas may not yet have all resume columns;
+        # registration should still succeed in that case.
+        try:
+            from app.models.resume import Resume
 
-        resume = Resume(
-            user_id=new_user.id,
-            technical_skills=skills,
-            key_strength="",
-            tools=[],
-            internships=[],
-            certifications=[],
-            achievements=[],
-            languages=[],
-        )
-        db.add(resume)
-        db.commit()
+            resume = Resume(
+                user_id=new_user.id,
+                technical_skills=skills,
+                key_strength="",
+                tools=[],
+                internships=[],
+                certifications=[],
+                achievements=[],
+                languages=[],
+            )
+            db.add(resume)
+            db.commit()
+        except Exception:
+            db.rollback()
 
     except Exception as e:
         db.rollback()
