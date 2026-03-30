@@ -15,6 +15,7 @@ const TrainerDetails = ({ data, setData, back }) => {
       const payload = {
         name: data.name,
         email: data.email,
+        phone: data.phone,
         password: data.password,
         role: data.role,
         qualification: data.qualification,
@@ -28,7 +29,11 @@ const TrainerDetails = ({ data, setData, back }) => {
       alert("Registration successful. Redirecting to login...");
       navigate("/login");
     } catch (err) {
-      const msg = err?.response?.data?.detail || err?.message || "Registration failed";
+      const msg =
+        err?.response?.data?.detail ||
+        err?.detail ||
+        err?.message ||
+        "Registration failed";
       setError(msg);
     }
   };

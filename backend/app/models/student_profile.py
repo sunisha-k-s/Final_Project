@@ -14,9 +14,13 @@ class StudentProfile(Base):
     college = Column(String, nullable=False)
     course = Column(String, nullable=False)
     branch = Column(String, nullable=False)
+    ktu_id = Column(String, nullable=True)
     current_year = Column(String, nullable=False)
     graduation_year = Column(Integer, nullable=False)
     cgpa = Column(Float, nullable=False)
     skills = Column(JSONB, nullable=True)
+    phone = Column(String, nullable=True)
+    github_url = Column(String, nullable=True)
+    linkedin_url = Column(String, nullable=True)
 
     user = relationship("User", back_populates="student_profile")

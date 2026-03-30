@@ -4,11 +4,11 @@ from datetime import datetime
 import logging
 from typing import List, Dict, Any
 
-import google.generativeai as genai
 from sqlalchemy.orm import Session
 from sqlalchemy import desc, and_
 
 from app.core.config import settings
+from app.core.gemini_client import call_gemini
 from app.models.chatbot_log import ChatbotLog
 from app.models.student_profile import StudentProfile
 from app.models.quiz_result import QuizResult
@@ -16,42 +16,8 @@ from app.models.quiz import Quiz
 
 logger = logging.getLogger(__name__)
 
-genai.configure(api_key=settings.GEMINI_API_KEY)
-
-
-def _create_gemini_model() -> genai.GenerativeModel:
-    """Pick the best available model for the current API key."""
-
-    # ✅ UPDATED MODEL LIST
-    preferred = [
-        "models/gemini-2.5-flash",        # Stable 2.5
-        "models/gemini-2.0-flash",        # Stable 2.0 (until June 2026)
-        "models/gemini-3-flash-preview",  # Newest Gemini 3
-        "models/gemini-1.5-flash",        # Reliable fallback
-    ]
-
-    try:
-        available = {
-            getattr(m, "name", "")
-            for m in genai.list_models()
-            if "generateContent" in getattr(m, "supported_generation_methods", [])
-        }
-    except Exception as exc:
-        logger.warning("Could not list Gemini models, using fallback: %s", exc)
-        available = set()
-
-    for model_name in preferred:
-        if not available or model_name in available:
-            logger.info("Using Gemini model: %s", model_name)
-            return genai.GenerativeModel(model_name)
-
-    # Last resort when model listing succeeds but preferred names are missing.
-    fallback = sorted(available)[0]
-    logger.info("Using fallback Gemini model: %s", fallback)
-    return genai.GenerativeModel(fallback)
-
-
-model = _create_gemini_model()
+GEMINI_MODEL = "gemini-2.5-flash"
+logger.info("Using Gemini model: %s", GEMINI_MODEL)
 
 
 BASE_SYSTEM_PROMPT = """
@@ -280,15 +246,7 @@ def generate_chatbot_response(db: Session, user_id: int, user_message: str) -> t
     try:
         logger.info("🤖 Sending request to Gemini AI...")
 
-        result = model.generate_content(
-            prompt,
-            generation_config={"temperature": 0.7}
-        )
-
-        reply = ""
-
-        if hasattr(result,"text") and result.text:
-            reply = result.text.strip()
+        reply = (call_gemini(prompt, model=GEMINI_MODEL) or "").strip()
 
         if not reply:
             reply = "I'm here to help with placement preparation."

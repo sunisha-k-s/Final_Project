@@ -37,28 +37,6 @@ const StudentDashboard = () => {
         {greeting}, {studentName} 👋
       </h1>
 
-      <p className="trainer-subtitle">
-        Track your learning progress and access training tools
-      </p>
-
-      {/* STATS */}
-      <div className="trainer-stats">
-        <div className="trainer-stat-card blue">
-          <p className="stat-label">Modules Completed</p>
-          <h2 className="stat-value">12</h2>
-        </div>
-
-        <div className="trainer-stat-card green">
-          <p className="stat-label">Average Score</p>
-          <h2 className="stat-value">8.4</h2>
-        </div>
-
-        <div className="trainer-stat-card purple">
-          <p className="stat-label">Study Time</p>
-          <h2 className="stat-value">24h</h2>
-        </div>
-      </div>
-
       {/* OVERVIEW */}
       <div className="trainer-progress-card">
         <h3>Learning Overview</h3>

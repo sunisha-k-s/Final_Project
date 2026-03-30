@@ -1,5 +1,6 @@
 from passlib.context import CryptContext
 import bcrypt
+import hashlib
 
 # Keep passlib on pbkdf2 only. Legacy bcrypt hashes are verified via bcrypt directly.
 pwd_context = CryptContext(schemes=["pbkdf2_sha256"], deprecated="auto")
@@ -28,6 +29,12 @@ def verify_password(plain_password: str, hashed_password: str) -> bool:
             check_values = [candidate]
             if len(candidate) > 72:
                 check_values.append(candidate[:72])
+
+            # Legacy app version hashed SHA-256(password) with bcrypt.
+            # Keep this for backward compatibility with existing DB rows.
+            sha256_hex = hashlib.sha256(candidate.encode("utf-8")).hexdigest()
+            check_values.append(sha256_hex)
+
             for check_pw in list(dict.fromkeys(check_values)):
                 try:
                     if bcrypt.checkpw(check_pw.encode("utf-8"), hashed_password.encode("utf-8")):

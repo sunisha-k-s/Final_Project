@@ -1,5 +1,5 @@
 from pydantic import BaseModel, Field
-from typing import List
+from typing import List, Optional
 
 # detect pydantic v2 at import time
 try:
@@ -10,21 +10,30 @@ except Exception:
 
 
 class RegisterSchema(BaseModel):
-    # Use Field aliases for incoming camelCase JSON. No special config required.
-
     name: str
     email: str
+    phone: Optional[str] = None
     password: str
+    role: Optional[str] = "student"
 
-    university: str
-    college: str
-    course: str
-    branch: str
+    # Student fields
+    university: Optional[str] = None
+    college: Optional[str] = None
+    course: Optional[str] = None
+    branch: Optional[str] = None
+    ktu_id: Optional[str] = Field(default=None, alias="ktuId")
 
-    current_year: str = Field(alias="currentYear")
-    graduation_year: int = Field(alias="graduationYear")
-    cgpa: float
-    skills: List[str]
+    current_year: Optional[str] = Field(default=None, alias="currentYear")
+    graduation_year: Optional[int] = Field(default=None, alias="graduationYear")
+    cgpa: Optional[float] = None
+    skills: List[str] = Field(default_factory=list)
+
+    # Trainer fields
+    qualification: Optional[str] = None
+    designation: Optional[str] = None
+    expertise: Optional[str] = None
+    experience: Optional[str] = None
+    organization: Optional[str] = None
 
 
 class LoginSchema(BaseModel):

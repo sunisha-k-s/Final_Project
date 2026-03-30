@@ -7,10 +7,28 @@ const API = axios.create({
   },
 });
 
+const normalizeEmail = (value) => (value || "").trim().toLowerCase();
+
+const postWithFallback = async (primaryPath, fallbackPath, payload) => {
+  try {
+    return await API.post(primaryPath, payload);
+  } catch (err) {
+    const status = err?.response?.status;
+    if (status === 404 && fallbackPath) {
+      return API.post(fallbackPath, payload);
+    }
+    throw err;
+  }
+};
+
 // REGISTER
 export const registerUser = async (data) => {
   try {
-    const res = await API.post("/auth/register", data);
+    const payload = {
+      ...data,
+      email: normalizeEmail(data?.email),
+    };
+    const res = await postWithFallback("/auth/register", "/register", payload);
     return res.data;
   } catch (err) {
     throw err.response?.data || { detail: "Registration failed" };
@@ -20,7 +38,11 @@ export const registerUser = async (data) => {
 // LOGIN
 export const loginUser = async (data) => {
   try {
-    const res = await API.post("/auth/login", data);
+    const payload = {
+      ...data,
+      email: normalizeEmail(data?.email),
+    };
+    const res = await postWithFallback("/auth/login", "/login", payload);
 
     // Save token locally (important)
     localStorage.setItem("token", res.data.access_token);

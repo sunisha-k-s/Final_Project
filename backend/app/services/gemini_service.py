@@ -2,22 +2,19 @@
 Gemini API Service for Dynamic Question Generation
 Integrates with Google's Gemini API to generate company-specific quiz questions
 """
-import google.generativeai as genai
 from typing import List, Dict, Any
 import json
 import logging
-from app.core.config import settings
+from app.core.gemini_client import call_gemini
 
 logger = logging.getLogger(__name__)
 
 
 class GeminiQuestionGenerator:
     """Generate quiz questions using Google Gemini API"""
-    
+
     def __init__(self):
-        """Initialize Gemini API with API key from settings"""
-        genai.configure(api_key=settings.GEMINI_API_KEY)
-        self.model = genai.GenerativeModel('gemini-1.5-flash')
+        self.model_name = "gemini-1.5-flash"
     
     def generate_questions(
         self,
@@ -48,8 +45,8 @@ class GeminiQuestionGenerator:
             prompt = self._build_prompt(company, difficulty, count, topic)
             logger.info(f"Generating {count} {difficulty} questions for {company} - {topic}")
             
-            response = self.model.generate_content(prompt)
-            questions = self._parse_response(response.text)
+            response_text = call_gemini(prompt, model=self.model_name)
+            questions = self._parse_response(response_text)
             
             logger.info(f"Successfully generated {len(questions)} questions")
             return questions

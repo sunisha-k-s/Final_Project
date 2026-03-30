@@ -7,3 +7,4 @@ from app.models.chatbot_log import ChatbotLog
 from app.models.dashboard import Dashboard
 from app.models.student_profile import StudentProfile
 from app.models.quiz_result import QuizResult, UserAnswer
+from app.models.notification import Notification

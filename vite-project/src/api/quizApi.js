@@ -18,15 +18,13 @@ export const fetchQuizById = async (quizId) => {
 
 // Submit quiz answers
 export const submitQuizAnswers = async (quizId, answers, startedAt = null, totalTimeSec = null) => {
-  const user = JSON.parse(localStorage.getItem('user') || '{}');
-  
   const payload = {
-    userId: user.id,
+    quiz_id: Number(quizId),
     answers
   };
 
   if (startedAt) payload.started_at = startedAt;
-  if (totalTimeSec !== null) payload.total_time_sec = totalTimeSec;
+  if (totalTimeSec !== null) payload.total_time_seconds = totalTimeSec;
 
   const response = await axiosInstance.post(
     `/quizzes/${quizId}/submit`,

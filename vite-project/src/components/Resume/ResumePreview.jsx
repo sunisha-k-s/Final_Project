@@ -6,6 +6,29 @@ import '../../pages/Student/Resume/Resume.css';
 const ResumePreview = ({ resumeData, templateType, onBack }) => {
   const resumeRef = useRef();
 
+  const toArray = (value) => {
+    if (Array.isArray(value)) {
+      return value.map((item) => String(item).trim()).filter(Boolean);
+    }
+    if (typeof value === 'string') {
+      return value.split(',').map((item) => item.trim()).filter(Boolean);
+    }
+    return [];
+  };
+
+  const technicalSkills = toArray(resumeData.technical_skills);
+  const toolSkills = toArray(resumeData.tools);
+  const softSkills = toArray(resumeData.soft_skills);
+  const fallbackSkills = toArray(resumeData.skills);
+
+  const mergedSkillSet = new Set([
+    ...technicalSkills,
+    ...toolSkills,
+    ...softSkills,
+    ...fallbackSkills,
+  ]);
+  const hasAnySkills = mergedSkillSet.size > 0;
+
   // Format phone number
   const formatPhone = (phone) => {
     if (!phone) return '';
@@ -18,6 +41,60 @@ const ResumePreview = ({ resumeData, templateType, onBack }) => {
   const hasCertifications = resumeData.certifications && resumeData.certifications.some(c => c.name);
   const hasAchievements = resumeData.achievements && resumeData.achievements.length > 0;
   const hasLanguages = resumeData.languages && resumeData.languages.length > 0;
+
+  const clampWords = (text, maxWords = 45) => {
+    if (!text || typeof text !== 'string') return '';
+    const words = text.trim().split(/\s+/);
+    if (words.length <= maxWords) return text.trim();
+    return `${words.slice(0, maxWords).join(' ')}...`;
+  };
+
+  const toBulletPoints = (text) => {
+    if (!text || typeof text !== 'string') return [];
+
+    return text
+      .split(/\n+/)
+      .flatMap((line) => line.split(/(?<=[.!?])\s+/))
+      .map((point) => point.trim())
+      .filter(Boolean);
+  };
+
+  const compactSummary = clampWords(resumeData.summary, 55);
+  const compactObjective = clampWords(resumeData.job_objective, 32);
+
+  const internshipItems = (resumeData.internships || [])
+    .filter((internship) => internship && (internship.position || internship.title || internship.company || internship.description))
+    .slice(0, 2)
+    .map((internship) => ({
+      ...internship,
+      description:
+        internship.use_enhanced_description && internship.enhanced_description
+          ? internship.enhanced_description
+          : (internship.description || ''),
+    }));
+
+  const projectItems = (resumeData.projects || [])
+    .filter((project) => project && project.title)
+    .slice(0, 2)
+    .map((project) => ({
+      ...project,
+      description:
+        project.use_enhanced_description && project.enhanced_description
+          ? project.enhanced_description
+          : (project.description || ''),
+    }));
+
+  const certificationItems = (resumeData.certifications || [])
+    .filter((cert) => cert && cert.name)
+    .slice(0, 2);
+
+  const achievementItems = (resumeData.achievements || [])
+    .filter(Boolean)
+    .slice(0, 3)
+    .flatMap((item) => toBulletPoints(String(item)))
+    .slice(0, 8);
+
+  const languageItems = (resumeData.languages || []).filter(Boolean).slice(0, 4);
 
   const downloadPDF = async () => {
     const element = resumeRef.current;
@@ -55,38 +132,64 @@ const ResumePreview = ({ resumeData, templateType, onBack }) => {
             .professional-resume {
               width: 210mm;
               min-height: 297mm;
+              max-height: 297mm;
+              overflow: hidden;
               margin: 0 auto;
               background: white;
-              padding: 15mm 18mm;
-              font-family: 'Calibri', 'Cambria', sans-serif;
+              padding: 12mm 15mm;
+              font-family: 'Arial', 'Helvetica', sans-serif;
               color: #1a1a1a;
               box-shadow: 0 5px 25px rgba(0,0,0,0.15);
-              line-height: 1.3;
-              font-size: 10.5pt;
+              line-height: 1.25;
+              font-size: 10pt;
             }
 
             /* Header Section */
             .resume-header-section {
               text-align: center;
-              margin-bottom: 10pt;
-              padding-bottom: 8pt;
-              border-bottom: 2.5pt solid #2c3e50;
+              margin-bottom: 8pt;
+              padding-bottom: 6pt;
+              border-bottom: 2pt solid #1f3552;
+            }
+
+            .resume-header-inner {
+              display: block;
+            }
+
+            .resume-header-inner.with-photo {
+              display: flex;
+              align-items: flex-start;
+              justify-content: space-between;
+              text-align: left;
+              gap: 10pt;
+            }
+
+            .resume-header-text {
+              flex: 1;
+            }
+
+            .resume-profile-photo {
+              width: 64pt;
+              height: 76pt;
+              object-fit: cover;
+              border-radius: 4pt;
+              border: 1pt solid #d1d5db;
             }
 
             .resume-full-name {
-              font-size: 26pt;
+              font-size: 20pt;
               font-weight: 700;
               color: #1a1a1a;
-              margin: 0 0 3pt 0;
-              letter-spacing: -0.5px;
-              font-family: 'Calibri', sans-serif;
+              margin: 0 0 2pt 0;
+              letter-spacing: 0.2px;
+              font-family: 'Arial', sans-serif;
             }
 
             .resume-contact-line {
-              font-size: 9.5pt;
-              color: #404040;
-              margin: 2pt 0;
-              letter-spacing: 0.3px;
+              font-size: 9pt;
+              color: #303030;
+              margin: 1pt 0;
+              letter-spacing: 0;
             }
 
             .contact-divider {
@@ -96,33 +199,33 @@ const ResumePreview = ({ resumeData, templateType, onBack }) => {
 
             /* Section Styling */
             .resume-section {
-              margin-bottom: 12pt;
+              margin-bottom: 8pt;
               page-break-inside: avoid;
             }
 
             .resume-section-title {
-              font-size: 12pt;
+              font-size: 11pt;
               font-weight: 700;
               color: #1a1a1a;
               text-transform: uppercase;
-              border-bottom: 1.5pt solid #2c3e50;
-              padding-bottom: 4pt;
-              margin-bottom: 8pt;
-              letter-spacing: 1px;
-              font-family: 'Calibri', sans-serif;
+              border-bottom: 1.2pt solid #1f3552;
+              padding-bottom: 3pt;
+              margin-bottom: 5pt;
+              letter-spacing: 0.8px;
+              font-family: 'Arial', sans-serif;
             }
 
             .summary-text {
-              font-size: 10.5pt;
-              line-height: 1.35;
+              font-size: 10pt;
+              line-height: 1.28;
               color: #1a1a1a;
               text-align: justify;
-              margin-bottom: 10pt;
+              margin-bottom: 6pt;
             }
 
             /* Entry Styling */
             .resume-entry {
-              margin-bottom: 10pt;
+              margin-bottom: 7pt;
               page-break-inside: avoid;
             }
 
@@ -134,94 +237,75 @@ const ResumePreview = ({ resumeData, templateType, onBack }) => {
 
             .entry-title {
               font-weight: 700;
-              font-size: 10.5pt;
+              font-size: 10pt;
               color: #1a1a1a;
             }
 
             .entry-date {
               font-weight: 600;
-              font-size: 9.5pt;
+              font-size: 9pt;
               color: #555;
             }
 
             .entry-subtitle {
               font-style: italic;
-              font-size: 10pt;
+              font-size: 9.5pt;
               color: #2c3e50;
-              margin-bottom: 3pt;
+              margin-bottom: 2pt;
             }
 
             .entry-details {
-              font-size: 10pt;
+              font-size: 9.5pt;
               color: #333;
-              margin-bottom: 2pt;
+              margin-bottom: 1pt;
             }
 
             .entry-description {
-              font-size: 10pt;
-              line-height: 1.3;
+              font-size: 9.5pt;
+              line-height: 1.25;
               color: #1a1a1a;
-              margin-left: 12pt;
-              margin-bottom: 5pt;
-            }
-
-            .bullet-point {
+              margin-left: 10pt;
               margin-bottom: 3pt;
             }
 
-            /* Skills Section */
-            .skills-grid {
-              display: grid;
-              grid-template-columns: 1fr 1fr;
-              gap: 8pt;
-              font-size: 10pt;
-            }
-
-            .skill-category {
-              margin-bottom: 6pt;
-            }
-
-            .skill-category-name {
-              font-weight: 600;
-              color: #2c3e50;
-              font-size: 9.5pt;
+            .bullet-point {
               margin-bottom: 2pt;
             }
 
-            .skill-items {
-              display: flex;
-              flex-wrap: wrap;
-              gap: 4pt;
+            /* Skills Section */
+            .skills-compact {
+              font-size: 9.5pt;
+              line-height: 1.25;
+              color: #1a1a1a;
             }
 
-            .skill-badge {
-              display: inline-block;
-              background: #f5f5f5;
-              padding: 2pt 5pt;
-              border-radius: 2pt;
-              font-size: 9.5pt;
-              color: #333;
-              border-left: 2pt solid #2c3e50;
+            .skills-line {
+              margin-bottom: 2pt;
+            }
+
+            .skills-label {
+              font-weight: 700;
+              color: #1f3552;
             }
 
             /* Achievement/Certification styling */
             .achievement-item {
-              font-size: 10pt;
+              font-size: 9.5pt;
               color: #1a1a1a;
-              margin-bottom: 4pt;
-              line-height: 1.3;
+              margin-bottom: 3pt;
+              line-height: 1.25;
             }
 
             .achievement-bullet {
-              margin-left: 10pt;
-              margin-bottom: 3pt;
+              margin-left: 8pt;
+              margin-bottom: 2pt;
             }
 
             /* Languages */
             .language-item {
               display: inline-block;
-              margin-right: 15pt;
-              font-size: 10pt;
+              margin-right: 10pt;
+              font-size: 9.5pt;
               color: #333;
               margin-bottom: 2pt;
             }
@@ -243,6 +327,9 @@ const ResumePreview = ({ resumeData, templateType, onBack }) => {
               .professional-resume {
                 box-shadow: none;
                 margin: 0;
+                min-height: 297mm;
+                max-height: 297mm;
+                overflow: hidden;
                 padding: 15mm 18mm;
               }
             }
@@ -251,80 +338,90 @@ const ResumePreview = ({ resumeData, templateType, onBack }) => {
 
         {/* Header */}
         <div className="resume-header-section">
-          <div className="resume-full-name">
-            {(resumeData.name || 'Your Name').toUpperCase()}
-          </div>
-          <div className="resume-contact-line">
-            {resumeData.email && <span>{resumeData.email}</span>}
-            {resumeData.email && resumeData.phone && <span className="contact-divider">•</span>}
-            {resumeData.phone && <span>{formatPhone(resumeData.phone)}</span>}
-            {(resumeData.email || resumeData.phone) && resumeData.location && <span className="contact-divider">•</span>}
-            {resumeData.location && <span>{resumeData.location}</span>}
-          </div>
-          {(resumeData.linkedin || resumeData.github) && (
-            <div className="resume-contact-line">
-              {resumeData.linkedin && <span>LinkedIn: {resumeData.linkedin}</span>}
-              {resumeData.linkedin && resumeData.github && <span className="contact-divider">•</span>}
-              {resumeData.github && <span>GitHub: {resumeData.github}</span>}
+          <div className={`resume-header-inner ${templateType === 2 && resumeData.photo ? 'with-photo' : ''}`}>
+            <div className="resume-header-text">
+              <div className="resume-full-name">
+                {(resumeData.name || 'Your Name').toUpperCase()}
+              </div>
+              <div className="resume-contact-line">
+                {resumeData.email && <span>{resumeData.email}</span>}
+                {resumeData.email && resumeData.phone && <span className="contact-divider">•</span>}
+                {resumeData.phone && <span>{formatPhone(resumeData.phone)}</span>}
+                {(resumeData.email || resumeData.phone) && resumeData.location && <span className="contact-divider">•</span>}
+                {resumeData.location && <span>{resumeData.location}</span>}
+              </div>
+              {(resumeData.linkedin || resumeData.github) && (
+                <div className="resume-contact-line">
+                  {resumeData.linkedin && <span>LinkedIn: {resumeData.linkedin}</span>}
+                  {resumeData.linkedin && resumeData.github && <span className="contact-divider">•</span>}
+                  {resumeData.github && <span>GitHub: {resumeData.github}</span>}
+                </div>
+              )}
             </div>
-          )}
+
+            {templateType === 2 && resumeData.photo && (
+              <img src={resumeData.photo} alt="Candidate" className="resume-profile-photo" />
+            )}
+          </div>
         </div>
 
         {/* Professional Summary */}
-        {resumeData.summary && resumeData.summary.trim() && (
+        {compactSummary && (
           <div className="resume-section">
             <div className="resume-section-title">Professional Summary</div>
             <div className="summary-text">
-              {resumeData.summary}
+              {compactSummary}
             </div>
           </div>
         )}
 
         {/* Career Objective */}
-        {resumeData.job_objective && resumeData.job_objective.trim() && (
+        {compactObjective && (
           <div className="resume-section">
             <div className="resume-section-title">Career Objective</div>
             <div className="summary-text">
-              Seeking a <strong>{resumeData.job_objective}</strong> position to leverage my technical expertise and contribute to organizational growth.
+              {compactObjective}
             </div>
           </div>
         )}
 
-        {/* Technical Skills */}
-        {(resumeData.technical_skills?.length > 0 || resumeData.skills) && (
+        {/* Skills */}
+        {hasAnySkills && (
           <div className="resume-section">
-            <div className="resume-section-title">Technical Skills</div>
-            <div className="skills-grid">
-              {resumeData.technical_skills && resumeData.technical_skills.length > 0 ? (
-                <div className="skill-items">
-                  {resumeData.technical_skills.map((skill, idx) => (
-                    <span key={idx} className="skill-badge">
-                      {skill}
-                    </span>
-                  ))}
+            <div className="resume-section-title">Skills</div>
+            <div className="skills-compact">
+              {technicalSkills.length > 0 && (
+                <div className="skills-line">
+                  <span className="skills-label">Technical:</span> {technicalSkills.join(', ')}
                 </div>
-              ) : resumeData.skills ? (
-                <div className="skill-items">
-                  {resumeData.skills.split(',').map((skill, idx) => (
-                    <span key={idx} className="skill-badge">
-                      {skill.trim()}
-                    </span>
-                  ))}
+              )}
+              {toolSkills.length > 0 && (
+                <div className="skills-line">
+                  <span className="skills-label">Tools:</span> {toolSkills.join(', ')}
                 </div>
-              ) : null}
+              )}
+              {softSkills.length > 0 && (
+                <div className="skills-line">
+                  <span className="skills-label">Soft Skills:</span> {softSkills.join(', ')}
+                </div>
+              )}
+              {technicalSkills.length === 0 && toolSkills.length === 0 && softSkills.length === 0 && fallbackSkills.length > 0 && (
+                <div className="skills-line">
+                  <span className="skills-label">Technical:</span> {fallbackSkills.join(', ')}
+                </div>
+              )}
             </div>
           </div>
         )}
 
         {/* Internships/Experience - Moved to appear before Projects */}
-        {resumeData.internships?.length > 0 && (
+        {internshipItems.length > 0 && (
           <div className="resume-section">
             <div className="resume-section-title">Experience & Internships</div>
-            {resumeData.internships.map((internship, index) => (
-              internship.title ? (
+            {internshipItems.map((internship, index) => (
                 <div key={index} className="resume-entry">
                   <div className="entry-header">
-                    <span className="entry-title">{internship.title}</span>
+                    <span className="entry-title">{internship.position || internship.title || 'Intern'}</span>
                     {internship.duration && <span className="entry-date">{internship.duration}</span>}
                   </div>
                   {internship.company && (
@@ -332,27 +429,23 @@ const ResumePreview = ({ resumeData, templateType, onBack }) => {
                   )}
                   {internship.description && (
                     <div className="entry-description">
-                      {internship.description.split('\n').map((line, i) => (
-                        line.trim() && (
-                          <div key={i} className="bullet-point">
-                            • {line.trim()}
-                          </div>
-                        )
+                      {toBulletPoints(internship.description).map((point, i) => (
+                        <div key={i} className="bullet-point">
+                          • {point}
+                        </div>
                       ))}
                     </div>
                   )}
                 </div>
-              ) : null
             ))}
           </div>
         )}
 
         {/* Projects */}
-        {hasProjects && (
+        {projectItems.length > 0 && (
           <div className="resume-section">
             <div className="resume-section-title">Projects</div>
-            {resumeData.projects.map((project, index) => (
-              project.title && (
+            {projectItems.map((project, index) => (
                 <div key={index} className="resume-entry">
                   <div className="entry-header">
                     <span className="entry-title">{project.title}</span>
@@ -364,12 +457,10 @@ const ResumePreview = ({ resumeData, templateType, onBack }) => {
                   )}
                   {project.description && (
                     <div className="entry-description">
-                      {project.description.split('\n').map((line, i) => (
-                        line.trim() && (
-                          <div key={i} className="bullet-point">
-                            • {line.trim()}
-                          </div>
-                        )
+                      {toBulletPoints(project.description).map((point, i) => (
+                        <div key={i} className="bullet-point">
+                          • {point}
+                        </div>
                       ))}
                     </div>
                   )}
@@ -379,7 +470,6 @@ const ResumePreview = ({ resumeData, templateType, onBack }) => {
                     </div>
                   )}
                 </div>
-              )
             ))}
           </div>
         )}
@@ -411,11 +501,10 @@ const ResumePreview = ({ resumeData, templateType, onBack }) => {
         )}
 
         {/* Certifications */}
-        {hasCertifications && (
+        {certificationItems.length > 0 && (
           <div className="resume-section">
             <div className="resume-section-title">Certifications & Awards</div>
-            {resumeData.certifications.map((cert, index) => (
-              cert.name && (
+            {certificationItems.map((cert, index) => (
                 <div key={index} className="resume-entry">
                   <div className="entry-header">
                     <span className="entry-title">{cert.name}</span>
@@ -425,31 +514,28 @@ const ResumePreview = ({ resumeData, templateType, onBack }) => {
                     <div className="entry-subtitle">{cert.organization}</div>
                   )}
                 </div>
-              )
             ))}
           </div>
         )}
 
         {/* Achievements */}
-        {hasAchievements && (
+        {achievementItems.length > 0 && (
           <div className="resume-section">
             <div className="resume-section-title">Key Achievements</div>
-            {resumeData.achievements.map((achievement, index) => (
-              achievement && (
+            {achievementItems.map((achievement, index) => (
                 <div key={index} className="achievement-item">
                   <div className="achievement-bullet">• {achievement}</div>
                 </div>
-              )
             ))}
           </div>
         )}
 
         {/* Languages */}
-        {hasLanguages && (
+        {languageItems.length > 0 && (
           <div className="resume-section">
             <div className="resume-section-title">Languages</div>
             <div>
-              {resumeData.languages.map((lang, index) => (
+              {languageItems.map((lang, index) => (
                 <span key={index} className="language-item">
                   {lang}
                 </span>

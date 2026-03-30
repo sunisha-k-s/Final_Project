@@ -9,9 +9,7 @@ const AIJobAnalyzer = ({
   loading,
   error,
   jobAnalysis,
-  onAnalyze,
   onBuildResume,
-  onSkip,
   onBack
 }) => {
   return (
@@ -127,19 +125,6 @@ const AIJobAnalyzer = ({
       <div className="action-buttons">
         <button className="secondary-btn" onClick={onBack}>
           ← Back
-        </button>
-        <button 
-          className="secondary-btn"
-          onClick={onSkip}
-        >
-          Skip AI
-        </button>
-        <button 
-          className="primary-btn"
-          onClick={onAnalyze}
-          disabled={loading || (!jobInput.jobTitle && !jobInput.jobDescription)}
-        >
-          {loading ? 'Analyzing...' : '🔍 Analyze Match'}
         </button>
         <button 
           className="primary-btn highlight"

@@ -1,12 +1,12 @@
-import React, { useState, useEffect } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import "./Navbar.css";
 
 const Navbar = ({ role = "student", userName = "Student" }) => {
   const [open, setOpen] = useState(false);
   const navigate = useNavigate();
+  const menuRef = useRef(null);
 
-  // 🔹 get logged-in user
   const [displayName, setDisplayName] = useState(userName);
 
   useEffect(() => {
@@ -17,7 +17,17 @@ const Navbar = ({ role = "student", userName = "Student" }) => {
     }
   }, []);
 
-  // 🔹 LOGOUT HANDLER (ADDED)
+  useEffect(() => {
+    const handleClickOutside = (event) => {
+      if (menuRef.current && !menuRef.current.contains(event.target)) {
+        setOpen(false);
+      }
+    };
+
+    document.addEventListener("mousedown", handleClickOutside);
+    return () => document.removeEventListener("mousedown", handleClickOutside);
+  }, []);
+
   const handleLogout = () => {
     localStorage.removeItem("token");
     localStorage.removeItem("token_type");
@@ -25,35 +35,42 @@ const Navbar = ({ role = "student", userName = "Student" }) => {
     navigate("/login");
   };
 
+  const initials = displayName?.charAt(0)?.toUpperCase() || "U";
+
   return (
     <nav className="navbar">
-      {/* Left */}
       <div className="navbar-left">
         <div className="logo">
           Career<span>Axis</span>
         </div>
       </div>
-      
-      {/* Right */}
-      <div className="navbar-right">
-        <button className="icon-btn">
+
+      <div className="navbar-right" ref={menuRef}>
+        <button className="icon-btn" aria-label="Notifications">
           🔔
         </button>
 
-        <div className="profile" onClick={() => setOpen(!open)}>
-          <div className="avatar">
-            {displayName.charAt(0).toUpperCase()}
-          </div>
-          <span>{displayName}</span>
-        </div>
+        <button className="profile" onClick={() => setOpen(!open)}>
+          <div className="avatar">{initials}</div>
+          <span className="profile-name">{displayName}</span>
+        </button>
 
         {open && (
-          <div className="dropdown">
-            <Link to="/profile">Profile</Link>
-            <Link to="/settings">Settings</Link>
+          <div className="dropdown" role="menu" aria-label="Account menu">
+            <div className="dropdown-header">
+              <div className="dropdown-name">{displayName}</div>
+              <div className="dropdown-role">{role}</div>
+            </div>
 
-            {/* 🔹 LOGOUT BUTTON FIXED */}
-            <button className="logout" onClick={handleLogout}>
+            <Link to="/student/profile" className="menu-item" onClick={() => setOpen(false)}>
+              Profile
+            </Link>
+            <Link to="/student/settings" className="menu-item" onClick={() => setOpen(false)}>
+              Settings
+            </Link>
+
+            <div className="dropdown-divider" />
+            <button className="menu-item logout" onClick={handleLogout}>
               Logout
             </button>
           </div>

@@ -1,8 +1,52 @@
-import React, { useState, useEffect } from 'react';
-import { getStudentRegistrationDetails } from '../../services/studentServices';
+import React, { useState, useEffect, useRef } from 'react';
+import {
+  getStudentRegistrationDetails,
+  getResumeLanguages,
+  enhanceProjectDescriptionWithAI,
+  enhanceInternshipDescriptionWithAI,
+  enhanceAchievementWithAI,
+} from '../../services/studentServices';
+import { searchSkills } from '../../utils/skillsDatabase';
 import './ResumeCredentials.css';
 
-const ResumeCredentials = ({ initialData, onNext, onBack, loading }) => {
+// College name mapping for old abbreviated values
+const COLLEGE_NAME_MAP = {
+  'GECI': 'Government Engineering College Idukki',
+  'geci': 'Government Engineering College Idukki',
+};
+
+const getFullCollegeName = (collegeName) => {
+  return COLLEGE_NAME_MAP[collegeName] || collegeName;
+};
+
+const SKILL_BUCKETS = {
+  technical: { label: 'Technical Skills', icon: '💻' },
+  soft: { label: 'Soft Skills', icon: '🤝' },
+  tools: { label: 'Tools', icon: '🛠️' },
+};
+
+const EMPTY_BUCKET_SKILLS = {
+  technical: [],
+  soft: [],
+  tools: [],
+};
+
+const TECHNICAL_KEYS = new Set([
+  'technical_skills',
+  'frameworks_libraries',
+  'databases',
+  'methodologies',
+]);
+
+const mapCategoryToBucket = (categoryKey) => {
+  if (categoryKey === 'soft_skills') return 'soft';
+  if (categoryKey === 'tools') return 'tools';
+  if (TECHNICAL_KEYS.has(categoryKey)) return 'technical';
+  return 'technical';
+};
+
+const ResumeCredentials = ({ initialData, templateType, onNext, onBack, loading }) => {
+  const fileInputRef = useRef(null);
   const [formData, setFormData] = useState({
     name: '',
     email: '',
@@ -10,10 +54,13 @@ const ResumeCredentials = ({ initialData, onNext, onBack, loading }) => {
     location: '',
     linkedin: '',
     github: '',
-    job_objective: '',
     summary: '',
     skills: '',
-    photo: null,
+    technical_skills: [],
+    tools: [],
+    soft_skills: [],
+    categorized_skills: EMPTY_BUCKET_SKILLS,
+    photo: initialData?.photo || null,
     education: [{
       school: '',
       branch: '',
@@ -24,13 +71,17 @@ const ResumeCredentials = ({ initialData, onNext, onBack, loading }) => {
       title: '',
       technologies: '',
       description: '',
-      github: ''
+      github: '',
+      enhanced_description: '',
+      use_enhanced_description: false,
     }],
     internships: [{
       company: '',
       position: '',
       duration: '',
-      description: ''
+      description: '',
+      enhanced_description: '',
+      use_enhanced_description: false,
     }],
     certifications: [{
       name: '',
@@ -44,11 +95,100 @@ const ResumeCredentials = ({ initialData, onNext, onBack, loading }) => {
   const [errors, setErrors] = useState({});
   const [isLoading, setIsLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
+  const [photoError, setPhotoError] = useState('');
+  const [hasFetchedData, setHasFetchedData] = useState(false);
+  const [languageOptions, setLanguageOptions] = useState([]);
+  const [skillQuery, setSkillQuery] = useState('');
+  const [selectedSkillsByCategory, setSelectedSkillsByCategory] = useState(EMPTY_BUCKET_SKILLS);
+  const [enhancingProjectIndex, setEnhancingProjectIndex] = useState(null);
+  const [projectEnhancements, setProjectEnhancements] = useState({});
+  const [projectEnhancementCounts, setProjectEnhancementCounts] = useState({});
+  const [showEnhancedPreview, setShowEnhancedPreview] = useState({});
+  const [enhancingInternshipIndex, setEnhancingInternshipIndex] = useState(null);
+  const [internshipEnhancements, setInternshipEnhancements] = useState({});
+  const [internshipEnhancementCounts, setInternshipEnhancementCounts] = useState({});
+  const [showInternshipEnhancedPreview, setShowInternshipEnhancedPreview] = useState({});
+  const [enhancingAchievementIndex, setEnhancingAchievementIndex] = useState(null);
+  const [achievementEnhancements, setAchievementEnhancements] = useState({});
+  const [achievementEnhancementCounts, setAchievementEnhancementCounts] = useState({});
+  const [showAchievementEnhancedPreview, setShowAchievementEnhancedPreview] = useState({});
+  const initializedRef = useRef(false);
+
+  const isValidIndianMobile = (phone) => {
+    const digitsOnly = phone.replace(/\D/g, '');
+
+    if (digitsOnly.length === 10) {
+      return /^\d{10}$/.test(digitsOnly);
+    }
+
+    if (digitsOnly.length === 11 && digitsOnly.startsWith('0')) {
+      return /^\d{10}$/.test(digitsOnly.slice(1));
+    }
+
+    if (digitsOnly.length === 12 && digitsOnly.startsWith('91')) {
+      return /^\d{10}$/.test(digitsOnly.slice(2));
+    }
+
+    return false;
+  };
+
+  const isValidUrl = (value) => {
+    try {
+      const parsed = new URL(value);
+      return parsed.protocol === 'http:' || parsed.protocol === 'https:';
+    } catch (error) {
+      return false;
+    }
+  };
+
+  const isValidLinkedInUrl = (value) => {
+    if (!isValidUrl(value)) {
+      return false;
+    }
+
+    const parsed = new URL(value);
+    const host = parsed.hostname.toLowerCase();
+    const validHosts = ['linkedin.com', 'www.linkedin.com', 'in.linkedin.com'];
+    const validPathPrefixes = ['/in/', '/pub/', '/company/', '/school/'];
+
+    return validHosts.includes(host) && validPathPrefixes.some((prefix) => parsed.pathname.startsWith(prefix));
+  };
+
+  const isValidGitHubUrl = (value) => {
+    if (!isValidUrl(value)) {
+      return false;
+    }
+
+    const parsed = new URL(value);
+    const host = parsed.hostname.toLowerCase();
+    if (!['github.com', 'www.github.com'].includes(host)) {
+      return false;
+    }
+
+    const pathParts = parsed.pathname.split('/').filter(Boolean);
+    return pathParts.length >= 1;
+  };
 
   // Fetch data on mount
   useEffect(() => {
+    if (initializedRef.current) {
+      return;
+    }
+    initializedRef.current = true;
+
     fetchStudentData();
+    fetchMetadata();
   }, []);
+
+  const fetchMetadata = async () => {
+    try {
+      const languagesRes = await getResumeLanguages('');
+
+      setLanguageOptions(languagesRes?.language_names || []);
+    } catch (metadataError) {
+      console.error('Error fetching resume metadata:', metadataError);
+    }
+  };
 
   // Fetch student registration data
   const fetchStudentData = async () => {
@@ -59,6 +199,7 @@ const ResumeCredentials = ({ initialData, onNext, onBack, loading }) => {
       const studentData = await getStudentRegistrationDetails();
       
       if (studentData) {
+        setHasFetchedData(true);
         // Map registration data to form data
         const skillsArray = typeof studentData.profile?.skills === 'string' 
           ? studentData.profile.skills.split(',').map(s => s.trim())
@@ -71,26 +212,35 @@ const ResumeCredentials = ({ initialData, onNext, onBack, loading }) => {
           name: studentData.user?.name || '',
           email: studentData.user?.email || '',
           phone: studentData.resume?.phone || '',
-          job_objective: studentData.resume?.job_role || studentData.profile?.jobRole || '',
           summary: studentData.resume?.key_strength || '',
           skills: skillsArray.join(', '),
+          technical_skills: studentData.resume?.technical_skills || skillsArray,
+          tools: studentData.resume?.tools || [],
           education: [{
-            school: studentData.profile?.college || '',
+            school: getFullCollegeName(studentData.profile?.college) || '',
             branch: studentData.profile?.course || '',
             cgpa: studentData.profile?.cgpa?.toString() || '',
             year: studentData.profile?.graduation_year?.toString() || ''
           }],
-          projects: studentData.resume?.projects || [{
+          projects: (studentData.resume?.projects || [{
             title: '',
             technologies: '',
             description: '',
-            github: ''
-          }],
+            github: '',
+            enhanced_description: '',
+            use_enhanced_description: false,
+          }]).map((project) => ({
+            ...project,
+            enhanced_description: project?.enhanced_description || '',
+            use_enhanced_description: Boolean(project?.use_enhanced_description),
+          })),
           internships: studentData.resume?.internships || [{
             company: '',
             position: '',
             duration: '',
-            description: ''
+            description: '',
+            enhanced_description: '',
+            use_enhanced_description: false,
           }],
           certifications: studentData.resume?.certifications || [{
             name: '',
@@ -100,6 +250,20 @@ const ResumeCredentials = ({ initialData, onNext, onBack, loading }) => {
           achievements: studentData.resume?.achievements || [''],
           languages: studentData.resume?.languages || ['']
         }));
+
+        const mergedTechnical = Array.from(
+          new Set([
+            ...(studentData.resume?.technical_skills || []),
+            ...skillsArray,
+          ].filter(Boolean))
+        );
+
+        const seeded = {
+          ...EMPTY_BUCKET_SKILLS,
+          technical: mergedTechnical,
+          tools: studentData.resume?.tools || [],
+        };
+        setSelectedSkillsByCategory(seeded);
       }
     } catch (error) {
       console.error('Error fetching student data:', error);
@@ -125,6 +289,46 @@ const ResumeCredentials = ({ initialData, onNext, onBack, loading }) => {
     }
   };
 
+  const handlePhotoUpload = (event) => {
+    const file = event.target.files?.[0];
+    if (!file) {
+      return;
+    }
+
+    const allowedTypes = ['image/jpeg', 'image/jpg', 'image/png', 'image/webp'];
+    if (!allowedTypes.includes(file.type)) {
+      setPhotoError('Please upload JPG, PNG, or WEBP image only');
+      return;
+    }
+
+    const maxSizeInBytes = 2 * 1024 * 1024;
+    if (file.size > maxSizeInBytes) {
+      setPhotoError('Photo size must be less than 2MB');
+      return;
+    }
+
+    const reader = new FileReader();
+    reader.onload = () => {
+      setFormData((prev) => ({
+        ...prev,
+        photo: reader.result,
+      }));
+      setPhotoError('');
+    };
+    reader.readAsDataURL(file);
+  };
+
+  const handleRemovePhoto = () => {
+    setFormData((prev) => ({
+      ...prev,
+      photo: null,
+    }));
+    setPhotoError('');
+    if (fileInputRef.current) {
+      fileInputRef.current.value = '';
+    }
+  };
+
   // Handle array field change (education, projects, etc.)
   const handleArrayChange = (section, index, field, value) => {
     setFormData(prev => {
@@ -138,14 +342,61 @@ const ResumeCredentials = ({ initialData, onNext, onBack, loading }) => {
         [section]: updated
       };
     });
+
+    // Keep enhancement in sync with manual edits.
+    if (section === 'projects' && field === 'description') {
+      setProjectEnhancements((prev) => {
+        if (!(index in prev)) {
+          return prev;
+        }
+        const next = { ...prev };
+        delete next[index];
+        return next;
+      });
+      setShowEnhancedPreview((prev) => {
+        if (!(index in prev)) {
+          return prev;
+        }
+        const next = { ...prev };
+        delete next[index];
+        return next;
+      });
+    }
+
+    if (section === 'internships' && field === 'description') {
+      setInternshipEnhancements((prev) => {
+        if (!(index in prev)) {
+          return prev;
+        }
+        const next = { ...prev };
+        delete next[index];
+        return next;
+      });
+      setShowInternshipEnhancedPreview((prev) => {
+        if (!(index in prev)) {
+          return prev;
+        }
+        const next = { ...prev };
+        delete next[index];
+        return next;
+      });
+    }
+
+    const errorKey = `${section}_${index}_${field}`;
+    if (errors[errorKey]) {
+      setErrors((prev) => ({
+        ...prev,
+        [errorKey]: ''
+      }));
+    }
   };
 
   // Add new item to array field
   const addArrayItem = (section) => {
     const templates = {
       education: { school: '', branch: '', cgpa: '', year: '' },
-      projects: { title: '', technologies: '', description: '', github: '' },
-      internships: { company: '', position: '', duration: '', description: '' },
+      projects: { title: '', technologies: '', description: '', github: '', enhanced_description: '', use_enhanced_description: false },
+      internships: { company: '', position: '', duration: '', description: '', enhanced_description: '', use_enhanced_description: false },
       certifications: { name: '', organization: '', year: '' },
       achievements: '',
       languages: ''
@@ -163,6 +414,96 @@ const ResumeCredentials = ({ initialData, onNext, onBack, loading }) => {
       ...prev,
       [section]: prev[section].filter((_, i) => i !== index)
     }));
+
+    if (section === 'projects') {
+      setProjectEnhancements((prev) => {
+        const next = {};
+        Object.entries(prev).forEach(([key, value]) => {
+          const keyIndex = Number(key);
+          if (keyIndex < index) next[keyIndex] = value;
+          if (keyIndex > index) next[keyIndex - 1] = value;
+        });
+        return next;
+      });
+      setProjectEnhancementCounts((prev) => {
+        const next = {};
+        Object.entries(prev).forEach(([key, value]) => {
+          const keyIndex = Number(key);
+          if (keyIndex < index) next[keyIndex] = value;
+          if (keyIndex > index) next[keyIndex - 1] = value;
+        });
+        return next;
+      });
+      setShowEnhancedPreview((prev) => {
+        const next = {};
+        Object.entries(prev).forEach(([key, value]) => {
+          const keyIndex = Number(key);
+          if (keyIndex < index) next[keyIndex] = value;
+          if (keyIndex > index) next[keyIndex - 1] = value;
+        });
+        return next;
+      });
+    }
+
+    if (section === 'internships') {
+      setInternshipEnhancements((prev) => {
+        const next = {};
+        Object.entries(prev).forEach(([key, value]) => {
+          const keyIndex = Number(key);
+          if (keyIndex < index) next[keyIndex] = value;
+          if (keyIndex > index) next[keyIndex - 1] = value;
+        });
+        return next;
+      });
+      setInternshipEnhancementCounts((prev) => {
+        const next = {};
+        Object.entries(prev).forEach(([key, value]) => {
+          const keyIndex = Number(key);
+          if (keyIndex < index) next[keyIndex] = value;
+          if (keyIndex > index) next[keyIndex - 1] = value;
+        });
+        return next;
+      });
+      setShowInternshipEnhancedPreview((prev) => {
+        const next = {};
+        Object.entries(prev).forEach(([key, value]) => {
+          const keyIndex = Number(key);
+          if (keyIndex < index) next[keyIndex] = value;
+          if (keyIndex > index) next[keyIndex - 1] = value;
+        });
+        return next;
+      });
+    }
+
+    if (section === 'achievements') {
+      setAchievementEnhancements((prev) => {
+        const next = {};
+        Object.entries(prev).forEach(([key, value]) => {
+          const keyIndex = Number(key);
+          if (keyIndex < index) next[keyIndex] = value;
+          if (keyIndex > index) next[keyIndex - 1] = value;
+        });
+        return next;
+      });
+      setAchievementEnhancementCounts((prev) => {
+        const next = {};
+        Object.entries(prev).forEach(([key, value]) => {
+          const keyIndex = Number(key);
+          if (keyIndex < index) next[keyIndex] = value;
+          if (keyIndex > index) next[keyIndex - 1] = value;
+        });
+        return next;
+      });
+      setShowAchievementEnhancedPreview((prev) => {
+        const next = {};
+        Object.entries(prev).forEach(([key, value]) => {
+          const keyIndex = Number(key);
+          if (keyIndex < index) next[keyIndex] = value;
+          if (keyIndex > index) next[keyIndex - 1] = value;
+        });
+        return next;
+      });
+    }
   };
 
   // Handle array string field change
@@ -175,6 +516,252 @@ const ResumeCredentials = ({ initialData, onNext, onBack, loading }) => {
         [section]: updated
       };
     });
+
+    if (section === 'achievements') {
+      setAchievementEnhancements((prev) => {
+        if (!(index in prev)) {
+          return prev;
+        }
+        const next = { ...prev };
+        delete next[index];
+        return next;
+      });
+      setShowAchievementEnhancedPreview((prev) => {
+        if (!(index in prev)) {
+          return prev;
+        }
+        const next = { ...prev };
+        delete next[index];
+        return next;
+      });
+    }
+  };
+
+  // Enhance project description with AI
+  const enhanceProjectDescription = async (index, isRegenerate = false) => {
+    const project = formData.projects[index];
+    if (!project.description.trim()) {
+      alert('Please enter a project description first');
+      return;
+    }
+
+    setEnhancingProjectIndex(index);
+    try {
+      const data = await enhanceProjectDescriptionWithAI({
+        title: project.title || 'Project',
+        description: project.description,
+        technologies: project.technologies ? project.technologies.split(',').map(t => t.trim()) : [],
+        job_title: formData.job_role || 'Software Developer',
+        required_skills: formData.technical_skills || [],
+        previous_enhanced_description: isRegenerate ? (projectEnhancements[index] || project.enhanced_description || '') : '',
+        generation_count: (projectEnhancementCounts[index] || 0) + 1,
+      });
+
+      if (data.success) {
+        setProjectEnhancements(prev => ({
+          ...prev,
+          [index]: data.enhanced_description
+        }));
+        setProjectEnhancementCounts(prev => ({
+          ...prev,
+          [index]: (prev[index] || 0) + 1,
+        }));
+        setShowEnhancedPreview(prev => ({
+          ...prev,
+          [index]: true,
+        }));
+      }
+    } catch (error) {
+      console.error('Error enhancing project:', error);
+      alert('Failed to enhance project description. Please try again.');
+    } finally {
+      setEnhancingProjectIndex(null);
+    }
+  };
+
+  const acceptEnhancedDescription = (index) => {
+    const enhanced = projectEnhancements[index];
+    if (!enhanced) return;
+
+    setFormData((prev) => {
+      const updatedProjects = [...(prev.projects || [])];
+      updatedProjects[index] = {
+        ...updatedProjects[index],
+        enhanced_description: enhanced,
+        use_enhanced_description: true,
+      };
+
+      return {
+        ...prev,
+        projects: updatedProjects,
+      };
+    });
+
+    setShowEnhancedPreview((prev) => ({
+      ...prev,
+      [index]: false,
+    }));
+  };
+
+  const keepOriginalDescription = (index) => {
+    setFormData((prev) => {
+      const updatedProjects = [...(prev.projects || [])];
+      updatedProjects[index] = {
+        ...updatedProjects[index],
+        use_enhanced_description: false,
+      };
+
+      return {
+        ...prev,
+        projects: updatedProjects,
+      };
+    });
+
+    setShowEnhancedPreview((prev) => ({
+      ...prev,
+      [index]: false,
+    }));
+  };
+
+  const enhanceInternshipDescription = async (index, isRegenerate = false) => {
+    const internship = formData.internships[index];
+    if (!internship.description.trim()) {
+      alert('Please enter an internship description first');
+      return;
+    }
+
+    setEnhancingInternshipIndex(index);
+    try {
+      const data = await enhanceInternshipDescriptionWithAI({
+        company: internship.company || 'Company',
+        position: internship.position || 'Intern',
+        duration: internship.duration || '',
+        description: internship.description,
+        job_title: formData.job_role || 'Software Developer',
+        required_skills: formData.technical_skills || [],
+        previous_enhanced_description: isRegenerate ? (internshipEnhancements[index] || internship.enhanced_description || '') : '',
+        generation_count: (internshipEnhancementCounts[index] || 0) + 1,
+      });
+
+      if (data.success) {
+        setInternshipEnhancements((prev) => ({
+          ...prev,
+          [index]: data.enhanced_description,
+        }));
+        setInternshipEnhancementCounts((prev) => ({
+          ...prev,
+          [index]: (prev[index] || 0) + 1,
+        }));
+        setShowInternshipEnhancedPreview((prev) => ({
+          ...prev,
+          [index]: true,
+        }));
+      }
+    } catch (error) {
+      console.error('Error enhancing internship:', error);
+      alert('Failed to enhance internship description. Please try again.');
+    } finally {
+      setEnhancingInternshipIndex(null);
+    }
+  };
+
+  const acceptEnhancedInternshipDescription = (index) => {
+    const enhanced = internshipEnhancements[index];
+    if (!enhanced) return;
+
+    setFormData((prev) => {
+      const updated = [...(prev.internships || [])];
+      updated[index] = {
+        ...updated[index],
+        enhanced_description: enhanced,
+        use_enhanced_description: true,
+      };
+      return {
+        ...prev,
+        internships: updated,
+      };
+    });
+
+    setShowInternshipEnhancedPreview((prev) => ({
+      ...prev,
+      [index]: false,
+    }));
+  };
+
+  const keepOriginalInternshipDescription = (index) => {
+    setFormData((prev) => {
+      const updated = [...(prev.internships || [])];
+      updated[index] = {
+        ...updated[index],
+        use_enhanced_description: false,
+      };
+      return {
+        ...prev,
+        internships: updated,
+      };
+    });
+
+    setShowInternshipEnhancedPreview((prev) => ({
+      ...prev,
+      [index]: false,
+    }));
+  };
+
+  const enhanceAchievement = async (index, isRegenerate = false) => {
+    const achievement = (formData.achievements[index] || '').trim();
+    if (!achievement) {
+      alert('Please enter an achievement first');
+      return;
+    }
+
+    setEnhancingAchievementIndex(index);
+    try {
+      const data = await enhanceAchievementWithAI({
+        achievement,
+        job_title: formData.job_role || 'Software Developer',
+        required_skills: formData.technical_skills || [],
+        previous_enhanced_description: isRegenerate ? (achievementEnhancements[index] || '') : '',
+        generation_count: (achievementEnhancementCounts[index] || 0) + 1,
+      });
+
+      if (data.success) {
+        setAchievementEnhancements((prev) => ({
+          ...prev,
+          [index]: data.enhanced_achievement,
+        }));
+        setAchievementEnhancementCounts((prev) => ({
+          ...prev,
+          [index]: (prev[index] || 0) + 1,
+        }));
+        setShowAchievementEnhancedPreview((prev) => ({
+          ...prev,
+          [index]: true,
+        }));
+      }
+    } catch (error) {
+      console.error('Error enhancing achievement:', error);
+      alert('Failed to enhance achievement. Please try again.');
+    } finally {
+      setEnhancingAchievementIndex(null);
+    }
+  };
+
+  const acceptEnhancedAchievement = (index) => {
+    const enhanced = achievementEnhancements[index];
+    if (!enhanced) return;
+
+    handleArrayStringChange('achievements', index, enhanced);
+    setShowAchievementEnhancedPreview((prev) => ({
+      ...prev,
+      [index]: false,
+    }));
+  };
+
+  const keepOriginalAchievement = (index) => {
+    setShowAchievementEnhancedPreview((prev) => ({
+      ...prev,
+      [index]: false,
+    }));
   };
 
   // Validate form
@@ -183,8 +770,22 @@ const ResumeCredentials = ({ initialData, onNext, onBack, loading }) => {
     if (!formData.name.trim()) newErrors.name = 'Name is required';
     if (!formData.email.trim()) newErrors.email = 'Email is required';
     if (!formData.phone.trim()) newErrors.phone = 'Phone number is required';
-    if (!formData.job_objective.trim()) newErrors.job_objective = 'Career objective/job title is required';
+    if (formData.phone.trim() && !isValidIndianMobile(formData.phone)) {
+      newErrors.phone = 'Enter a valid 10-digit phone number';
+    }
+    if (formData.linkedin.trim() && !isValidLinkedInUrl(formData.linkedin.trim())) {
+      newErrors.linkedin = 'Enter a valid LinkedIn URL such as https://www.linkedin.com/in/yourprofile';
+    }
+    if (formData.github.trim() && !isValidGitHubUrl(formData.github.trim())) {
+      newErrors.github = 'Enter a valid GitHub URL such as https://github.com/yourusername';
+    }
     if (!formData.education[0]?.school) newErrors.education = 'At least one education entry required';
+
+    formData.projects.forEach((project, index) => {
+      if (project.github?.trim() && !isValidGitHubUrl(project.github.trim())) {
+        newErrors[`projects_${index}_github`] = 'Enter a valid GitHub repository/profile URL';
+      }
+    });
     
     setErrors(newErrors);
     return Object.keys(newErrors).length === 0;
@@ -192,10 +793,58 @@ const ResumeCredentials = ({ initialData, onNext, onBack, loading }) => {
 
   // Handle submit
   const handleSubmit = () => {
+    const uniqueTechnicalSkills = Array.from(new Set((selectedSkillsByCategory.technical || []).filter(Boolean)));
+    const uniqueSoftSkills = Array.from(new Set((selectedSkillsByCategory.soft || []).filter(Boolean)));
+    const uniqueTools = Array.from(new Set((selectedSkillsByCategory.tools || []).filter(Boolean)));
+    const projectsWithPreviewEnhancement = (formData.projects || []).map((project, index) => ({
+      ...project,
+      enhanced_description: projectEnhancements[index] || project.enhanced_description || '',
+      use_enhanced_description: Boolean(project.use_enhanced_description),
+    }));
+    const internshipsWithPreviewEnhancement = (formData.internships || []).map((internship, index) => ({
+      ...internship,
+      enhanced_description: internshipEnhancements[index] || internship.enhanced_description || '',
+      use_enhanced_description: Boolean(internship.use_enhanced_description),
+    }));
+
     if (validateForm()) {
-      onNext(formData);
+      onNext({
+        ...formData,
+        projects: projectsWithPreviewEnhancement,
+        internships: internshipsWithPreviewEnhancement,
+        technical_skills: uniqueTechnicalSkills,
+        tools: uniqueTools,
+        soft_skills: uniqueSoftSkills,
+        categorized_skills: selectedSkillsByCategory,
+        skills: uniqueTechnicalSkills.join(', '),
+      });
     }
   };
+
+  const handleSkillSuggestionClick = (skill, categoryKey) => {
+    const bucket = mapCategoryToBucket(categoryKey);
+    const current = selectedSkillsByCategory[bucket] || [];
+
+    if (!current.some((item) => item.toLowerCase() === skill.toLowerCase())) {
+      setSelectedSkillsByCategory((prev) => ({
+        ...prev,
+        [bucket]: [...(prev[bucket] || []), skill],
+      }));
+    }
+
+    setSkillQuery('');
+  };
+
+  const removeSelectedSkill = (bucket, skill) => {
+    setSelectedSkillsByCategory((prev) => ({
+      ...prev,
+      [bucket]: (prev[bucket] || []).filter((item) => item !== skill),
+    }));
+  };
+
+  const skillSuggestions = skillQuery.trim()
+    ? searchSkills(skillQuery).slice(0, 12)
+    : [];
 
   return (
     <div className="resume-credentials-container">
@@ -231,6 +880,7 @@ const ResumeCredentials = ({ initialData, onNext, onBack, loading }) => {
                 onChange={handleInputChange}
                 placeholder="Enter your full name"
                 className={errors.name ? 'error' : ''}
+                readOnly={hasFetchedData}
               />
               {errors.name && <span className="error-msg">{errors.name}</span>}
             </div>
@@ -244,6 +894,7 @@ const ResumeCredentials = ({ initialData, onNext, onBack, loading }) => {
                 onChange={handleInputChange}
                 placeholder="Enter your email"
                 className={errors.email ? 'error' : ''}
+                readOnly={hasFetchedData}
               />
               {errors.email && <span className="error-msg">{errors.email}</span>}
             </div>
@@ -259,6 +910,7 @@ const ResumeCredentials = ({ initialData, onNext, onBack, loading }) => {
                 onChange={handleInputChange}
                 placeholder="Enter your phone number"
                 className={errors.phone ? 'error' : ''}
+                readOnly={hasFetchedData}
               />
               {errors.phone && <span className="error-msg">{errors.phone}</span>}
             </div>
@@ -271,6 +923,7 @@ const ResumeCredentials = ({ initialData, onNext, onBack, loading }) => {
                 value={formData.location}
                 onChange={handleInputChange}
                 placeholder="City, State"
+                readOnly={hasFetchedData}
               />
             </div>
           </div>
@@ -284,7 +937,10 @@ const ResumeCredentials = ({ initialData, onNext, onBack, loading }) => {
                 value={formData.linkedin}
                 onChange={handleInputChange}
                 placeholder="https://linkedin.com/in/yourprofile"
+                className={errors.linkedin ? 'error' : ''}
+                readOnly={hasFetchedData}
               />
+              {errors.linkedin && <span className="error-msg">{errors.linkedin}</span>}
             </div>
 
             <div className="form-group">
@@ -295,35 +951,101 @@ const ResumeCredentials = ({ initialData, onNext, onBack, loading }) => {
                 value={formData.github}
                 onChange={handleInputChange}
                 placeholder="https://github.com/yourprofile"
+                className={errors.github ? 'error' : ''}
+                readOnly={hasFetchedData}
               />
+              {errors.github && <span className="error-msg">{errors.github}</span>}
             </div>
           </div>
 
-          <div className="form-group full-width">
-            <label>Career Objective / Target Job Title *</label>
-            <input
-              type="text"
-              name="job_objective"
-              value={formData.job_objective}
-              onChange={handleInputChange}
-              placeholder="e.g., Software Engineer, Full Stack Developer, Data Analyst"
-              className={errors.job_objective ? 'error' : ''}
-            />
-            {errors.job_objective && <span className="error-msg">{errors.job_objective}</span>}
-            <small style={{ color: '#666', marginTop: '5px', display: 'block' }}>
-              Specify the job role you're targeting to get AI-optimized summary
-            </small>
-          </div>
+          {templateType === 2 && (
+            <div className="photo-upload-panel">
+              <label className="photo-upload-label">Resume Photo</label>
+              <p className="photo-upload-help">
+                Upload a professional headshot for the With Photo template.
+              </p>
+
+              <div className="photo-upload-content">
+                {formData.photo ? (
+                  <div className="photo-preview-wrap">
+                    <img src={formData.photo} alt="Resume profile" className="photo-preview-image" />
+                    <button type="button" className="btn-remove-inline" onClick={handleRemovePhoto}>
+                      Remove Photo
+                    </button>
+                  </div>
+                ) : (
+                  <div className="photo-upload-empty">No photo selected</div>
+                )}
+
+                <div className="photo-upload-actions">
+                  <input
+                    ref={fileInputRef}
+                    type="file"
+                    accept="image/png,image/jpeg,image/jpg,image/webp"
+                    onChange={handlePhotoUpload}
+                  />
+                </div>
+              </div>
+
+              {photoError && <span className="error-msg">{photoError}</span>}
+            </div>
+          )}
 
           <div className="form-group full-width">
-            <label>Skills (comma-separated)</label>
-            <textarea
-              name="skills"
-              value={formData.skills}
-              onChange={handleInputChange}
-              placeholder="e.g., Java, Python, React, Node.js, SQL..."
-              rows="2"
+            <label>Skills (categorized)</label>
+            <small style={{ color: '#666', marginBottom: '10px', display: 'block' }}>
+              Type letters to see matching skills, then click to add.
+            </small>
+            <input
+              type="text"
+              value={skillQuery}
+              onChange={(e) => setSkillQuery(e.target.value)}
+              placeholder="Type a skill (e.g., py, react, communication, figma)"
             />
+
+            {skillSuggestions.length > 0 && (
+              <div className="quick-suggestions">
+                {skillSuggestions.map((item) => (
+                  <button
+                    key={`${item.categoryKey}-${item.skill}`}
+                    type="button"
+                    className="btn-add"
+                    style={{ marginRight: '8px', marginTop: '8px', padding: '6px 10px' }}
+                    onClick={() => handleSkillSuggestionClick(item.skill, item.categoryKey)}
+                    title={`${item.category}`}
+                  >
+                    {item.skill}
+                  </button>
+                ))}
+              </div>
+            )}
+
+            {Object.entries(SKILL_BUCKETS).map(([bucketKey, meta]) => {
+              const selected = selectedSkillsByCategory[bucketKey] || [];
+              if (selected.length === 0) return null;
+
+              return (
+                <div key={bucketKey} style={{ marginTop: '10px' }}>
+                  <label style={{ fontWeight: 600 }}>
+                    {meta.icon} {meta.label}
+                  </label>
+                  <div className="quick-suggestions" style={{ marginTop: '6px' }}>
+                    {selected.map((skill) => (
+                      <button
+                        key={`${bucketKey}-${skill}`}
+                        type="button"
+                        className="btn-remove-inline"
+                        style={{ marginRight: '8px', marginTop: '8px', padding: '6px 10px' }}
+                        onClick={() => removeSelectedSkill(bucketKey, skill)}
+                        title="Click to remove"
+                      >
+                        {skill} ✕
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              );
+            })}
           </div>
         </section>
 
@@ -352,6 +1074,7 @@ const ResumeCredentials = ({ initialData, onNext, onBack, loading }) => {
                     value={edu.school}
                     onChange={(e) => handleArrayChange('education', index, 'school', e.target.value)}
                     placeholder="Enter school/university name"
+                    readOnly={hasFetchedData && index === 0}
                   />
                 </div>
 
@@ -362,6 +1085,7 @@ const ResumeCredentials = ({ initialData, onNext, onBack, loading }) => {
                     value={edu.branch}
                     onChange={(e) => handleArrayChange('education', index, 'branch', e.target.value)}
                     placeholder="e.g., B.Tech Computer Science"
+                    readOnly={hasFetchedData && index === 0}
                   />
                 </div>
               </div>
@@ -374,6 +1098,7 @@ const ResumeCredentials = ({ initialData, onNext, onBack, loading }) => {
                     value={edu.cgpa}
                     onChange={(e) => handleArrayChange('education', index, 'cgpa', e.target.value)}
                     placeholder="e.g., 3.8"
+                    readOnly={hasFetchedData && index === 0}
                   />
                 </div>
 
@@ -384,6 +1109,7 @@ const ResumeCredentials = ({ initialData, onNext, onBack, loading }) => {
                     value={edu.year}
                     onChange={(e) => handleArrayChange('education', index, 'year', e.target.value)}
                     placeholder="e.g., 2024"
+                    readOnly={hasFetchedData && index === 0}
                   />
                 </div>
               </div>
@@ -447,7 +1173,11 @@ const ResumeCredentials = ({ initialData, onNext, onBack, loading }) => {
                     value={project.github}
                     onChange={(e) => handleArrayChange('projects', index, 'github', e.target.value)}
                     placeholder="https://github.com/..."
+                    className={errors[`projects_${index}_github`] ? 'error' : ''}
                   />
+                  {errors[`projects_${index}_github`] && (
+                    <span className="error-msg">{errors[`projects_${index}_github`]}</span>
+                  )}
                 </div>
               </div>
 
@@ -459,6 +1189,75 @@ const ResumeCredentials = ({ initialData, onNext, onBack, loading }) => {
                   placeholder="Describe your project..."
                   rows="2"
                 />
+                
+                {project.description.trim() && (
+                  <div className="enhancement-controls">
+                    <button
+                      type="button"
+                      onClick={() => enhanceProjectDescription(index, Boolean(projectEnhancements[index] || project.enhanced_description))}
+                      className="btn-enhance"
+                      disabled={enhancingProjectIndex === index}
+                    >
+                      {enhancingProjectIndex === index
+                        ? '⏳ Generating ATS version...'
+                        : (projectEnhancements[index] || project.enhanced_description)
+                          ? '✨ Regenerate ATS version'
+                          : '✨ Generate ATS version for Resume Preview'}
+                    </button>
+                  </div>
+                )}
+
+                {showEnhancedPreview[index] && projectEnhancements[index] && (
+                  <div className="enhancement-preview">
+                    <div className="preview-header">
+                      <h4>✨ AI-Enhanced Preview (ATS-Friendly)</h4>
+                      <p className="preview-subtitle">Original vs Enhanced Version</p>
+                    </div>
+
+                    <div className="preview-comparison">
+                      <div className="preview-item original">
+                        <label className="preview-label">📝 Original</label>
+                        <p className="preview-text">{project.description}</p>
+                      </div>
+
+                      <div className="preview-item enhanced">
+                        <label className="preview-label">✨ Enhanced (ATS-Optimized)</label>
+                        <p className="preview-text">{projectEnhancements[index]}</p>
+                      </div>
+                    </div>
+
+                    <div className="preview-actions">
+                      <button
+                        type="button"
+                        onClick={() => acceptEnhancedDescription(index)}
+                        className="btn-accept"
+                      >
+                        ✓ Accept Enhanced Version
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => keepOriginalDescription(index)}
+                        className="btn-cancel"
+                      >
+                        Keep Original
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => enhanceProjectDescription(index, true)}
+                        className="btn-regenerate"
+                        disabled={enhancingProjectIndex === index}
+                      >
+                        🔁 Regenerate (new wording)
+                      </button>
+                    </div>
+                  </div>
+                )}
+
+                {!showEnhancedPreview[index] && (projectEnhancements[index] || project.enhanced_description) && (
+                  <div className="enhancement-note">
+                    ATS-friendly version is ready. Click Regenerate to get a different wording or generate again to review.
+                  </div>
+                )}
               </div>
 
               {formData.projects.length > 1 && (
@@ -531,6 +1330,75 @@ const ResumeCredentials = ({ initialData, onNext, onBack, loading }) => {
                   placeholder="What did you do?"
                   rows="2"
                 />
+
+                {internship.description.trim() && (
+                  <div className="enhancement-controls">
+                    <button
+                      type="button"
+                      onClick={() => enhanceInternshipDescription(index, Boolean(internshipEnhancements[index] || internship.enhanced_description))}
+                      className="btn-enhance"
+                      disabled={enhancingInternshipIndex === index}
+                    >
+                      {enhancingInternshipIndex === index
+                        ? '⏳ Generating ATS version...'
+                        : (internshipEnhancements[index] || internship.enhanced_description)
+                          ? '✨ Regenerate ATS version'
+                          : '✨ Generate ATS version for Resume Preview'}
+                    </button>
+                  </div>
+                )}
+
+                {showInternshipEnhancedPreview[index] && internshipEnhancements[index] && (
+                  <div className="enhancement-preview">
+                    <div className="preview-header">
+                      <h4>✨ AI-Enhanced Preview (ATS-Friendly)</h4>
+                      <p className="preview-subtitle">Original vs Enhanced Version</p>
+                    </div>
+
+                    <div className="preview-comparison">
+                      <div className="preview-item original">
+                        <label className="preview-label">📝 Original</label>
+                        <p className="preview-text">{internship.description}</p>
+                      </div>
+
+                      <div className="preview-item enhanced">
+                        <label className="preview-label">✨ Enhanced (ATS-Optimized)</label>
+                        <p className="preview-text">{internshipEnhancements[index]}</p>
+                      </div>
+                    </div>
+
+                    <div className="preview-actions">
+                      <button
+                        type="button"
+                        onClick={() => acceptEnhancedInternshipDescription(index)}
+                        className="btn-accept"
+                      >
+                        ✓ Accept Enhanced Version
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => keepOriginalInternshipDescription(index)}
+                        className="btn-cancel"
+                      >
+                        Keep Original
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => enhanceInternshipDescription(index, true)}
+                        className="btn-regenerate"
+                        disabled={enhancingInternshipIndex === index}
+                      >
+                        🔁 Regenerate (new wording)
+                      </button>
+                    </div>
+                  </div>
+                )}
+
+                {!showInternshipEnhancedPreview[index] && (internshipEnhancements[index] || internship.enhanced_description) && (
+                  <div className="enhancement-note">
+                    ATS-friendly internship version is ready. Click Regenerate to get a different wording.
+                  </div>
+                )}
               </div>
 
               {formData.internships.length > 1 && (
@@ -627,6 +1495,7 @@ const ResumeCredentials = ({ initialData, onNext, onBack, loading }) => {
                 <input
                   type="text"
                   value={language}
+                  list="resume-language-options"
                   onChange={(e) => handleArrayStringChange('languages', index, e.target.value)}
                   placeholder="Language name"
                 />
@@ -643,6 +1512,12 @@ const ResumeCredentials = ({ initialData, onNext, onBack, loading }) => {
             ))}
           </div>
         </section>
+
+        <datalist id="resume-language-options">
+          {languageOptions.map((lang) => (
+            <option key={lang} value={lang} />
+          ))}
+        </datalist>
 
         {/* ACHIEVEMENTS */}
         <section className="form-section">
@@ -666,6 +1541,75 @@ const ResumeCredentials = ({ initialData, onNext, onBack, loading }) => {
                   placeholder="Describe your achievement"
                   rows="2"
                 />
+
+                {achievement.trim() && (
+                  <div className="enhancement-controls">
+                    <button
+                      type="button"
+                      onClick={() => enhanceAchievement(index, Boolean(achievementEnhancements[index]))}
+                      className="btn-enhance"
+                      disabled={enhancingAchievementIndex === index}
+                    >
+                      {enhancingAchievementIndex === index
+                        ? '⏳ Generating ATS version...'
+                        : achievementEnhancements[index]
+                          ? '✨ Regenerate ATS version'
+                          : '✨ Generate ATS version for Resume Preview'}
+                    </button>
+                  </div>
+                )}
+
+                {showAchievementEnhancedPreview[index] && achievementEnhancements[index] && (
+                  <div className="enhancement-preview">
+                    <div className="preview-header">
+                      <h4>✨ AI-Enhanced Preview (ATS-Friendly)</h4>
+                      <p className="preview-subtitle">Original vs Enhanced Version</p>
+                    </div>
+
+                    <div className="preview-comparison">
+                      <div className="preview-item original">
+                        <label className="preview-label">📝 Original</label>
+                        <p className="preview-text">{achievement}</p>
+                      </div>
+
+                      <div className="preview-item enhanced">
+                        <label className="preview-label">✨ Enhanced (ATS-Optimized)</label>
+                        <p className="preview-text">{achievementEnhancements[index]}</p>
+                      </div>
+                    </div>
+
+                    <div className="preview-actions">
+                      <button
+                        type="button"
+                        onClick={() => acceptEnhancedAchievement(index)}
+                        className="btn-accept"
+                      >
+                        ✓ Accept Enhanced Version
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => keepOriginalAchievement(index)}
+                        className="btn-cancel"
+                      >
+                        Keep Original
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => enhanceAchievement(index, true)}
+                        className="btn-regenerate"
+                        disabled={enhancingAchievementIndex === index}
+                      >
+                        🔁 Regenerate (new wording)
+                      </button>
+                    </div>
+                  </div>
+                )}
+
+                {!showAchievementEnhancedPreview[index] && achievementEnhancements[index] && (
+                  <div className="enhancement-note">
+                    ATS-friendly achievement version is ready. Click Regenerate to get a different wording.
+                  </div>
+                )}
                 {formData.achievements.length > 1 && (
                   <button
                     type="button"

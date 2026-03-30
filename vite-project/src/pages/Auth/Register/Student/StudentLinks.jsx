@@ -43,12 +43,14 @@ const StudentLinks = ({ data, setData, back }) => {
         const payload = {
           name: data.name,
           email: data.email,
+          phone: data.phone,
           password: data.password,
           role: data.role,
           university: data.university,
           college: data.college,
           course: data.course,
           branch: data.branch,
+          ktuId: data.ktuId,
           currentYear: data.currentYear,
           graduationYear: data.graduationYear,
           cgpa: data.cgpa,
@@ -62,7 +64,11 @@ const StudentLinks = ({ data, setData, back }) => {
         alert("Registration successful. Redirecting to login...");
         navigate("/login");
       } catch (err) {
-        const msg = err?.response?.data?.detail || err?.message || "Registration failed";
+        const msg =
+          err?.response?.data?.detail ||
+          err?.detail ||
+          err?.message ||
+          "Registration failed";
         setErrors({ api: msg });
       }
     }

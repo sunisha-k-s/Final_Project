@@ -1,10 +1,11 @@
 import React from "react";
 import Navbar from "../components/Navbar/Navbar";
 import Sidebar from "../components/Sidebar/Sidebar";
+import "../styles/TrainerLayout.css";
 
 const TrainerLayout = ({ children }) => {
   return (
-    <div className="layout-container">
+    <div className="layout-container trainer-layout">
 
       {/* FIX 1: Navbar must be FIRST for correct spacing */}
       <Navbar />

@@ -124,7 +124,13 @@ export const getStudentRegistrationDetails = async () => {
 export const getSavedResumeData = async () => {
   try {
     const response = await api.get('/resume/');
-    return response.data;
+    const resumes = response.data?.resumes || [];
+    const latestResume = resumes.length > 0 ? resumes[resumes.length - 1] : null;
+
+    return {
+      ...response.data,
+      resume: latestResume,
+    };
   } catch (error) {
     console.error('Error fetching saved resume data:', error);
     
@@ -133,6 +139,31 @@ export const getSavedResumeData = async () => {
       return null; // Return null instead of throwing
     }
     
+    throw error;
+  }
+};
+
+// Resume metadata (skills/languages)
+export const getResumeLanguages = async (query = '') => {
+  try {
+    const response = await api.get('/resume/metadata/languages', {
+      params: { query },
+    });
+    return response.data;
+  } catch (error) {
+    console.error('Error fetching resume languages:', error);
+    throw error;
+  }
+};
+
+export const getResumeSkills = async (query = '', limit = 100) => {
+  try {
+    const response = await api.get('/resume/metadata/skills', {
+      params: { query, limit },
+    });
+    return response.data;
+  } catch (error) {
+    console.error('Error fetching resume skills:', error);
     throw error;
   }
 };
@@ -188,7 +219,7 @@ export const deleteResumeData = async () => {
  */
 export const uploadJobDescription = async (formData, onProgress) => {
   try {
-    const response = await api.post('/resume-builder/upload-jd', formData, {
+    const response = await api.post('/resume/upload-jd', formData, {
       headers: {
         'Content-Type': 'multipart/form-data',
       },
@@ -213,7 +244,7 @@ export const uploadJobDescription = async (formData, onProgress) => {
  */
 export const analyzeJobMatch = async (data) => {
   try {
-    const response = await api.post('/resume-builder/analyze-match', data);
+    const response = await api.post('/resume/analyze-match', data);
     return response.data;
   } catch (error) {
     console.error('Error analyzing job match:', error);
@@ -243,7 +274,11 @@ export const buildAIResume = async (data) => {
  */
 export const optimizeResumeWithAI = async (data) => {
   try {
-    const response = await api.post('/resume/ai/optimize', data);
+    const response = await api.post('/resume/build', {
+      job_title: data.job_title,
+      job_description: data.job_description,
+      student_data: data.resume_data || data.student_data,
+    });
     return response.data;
   } catch (error) {
     console.error('Error optimizing resume with AI:', error);
@@ -258,9 +293,7 @@ export const optimizeResumeWithAI = async (data) => {
  */
 export const extractKeywordsFromJD = async (jdText) => {
   try {
-    // You might need a separate endpoint for this
-    // For now, using analyze-match with minimal data
-    const response = await api.post('/resume-builder/analyze-match', {
+    const response = await api.post('/resume/analyze-match', {
       job_description: jdText,
       student_data: {} // Empty student data just to extract keywords
     });
@@ -279,18 +312,18 @@ export const extractKeywordsFromJD = async (jdText) => {
  */
 export const getATSScore = async (resumeData, jobData) => {
   try {
-    const response = await api.post('/resume/ai/optimize', {
+    const response = await api.post('/resume/build', {
       job_title: jobData.job_title,
       job_description: jobData.job_description,
-      resume_data: resumeData
+      student_data: resumeData
     });
     
     // Extract ATS score from response
     return {
-      score: response.data.ats_score || 0,
-      matched_keywords: response.data.matched_keywords || [],
-      missing_keywords: response.data.missing_keywords || [],
-      recommendations: response.data.recommendations || []
+      score: response.data.resume?.ats_analysis?.score || 0,
+      matched_keywords: response.data.resume?.ats_analysis?.matched_keywords || [],
+      missing_keywords: response.data.resume?.ats_analysis?.missing_keywords || [],
+      recommendations: response.data.resume?.ats_analysis?.recommendations || []
     };
   } catch (error) {
     console.error('Error getting ATS score:', error);
@@ -306,8 +339,7 @@ export const getATSScore = async (resumeData, jobData) => {
  */
 export const enhanceProjectsWithAI = async (projects, jobData) => {
   try {
-    // This would need a separate endpoint or use build endpoint
-    const response = await api.post('/resume-builder/build', {
+    const response = await api.post('/resume/build', {
       job_title: jobData.job_title,
       job_description: jobData.job_description,
       student_data: {
@@ -323,6 +355,51 @@ export const enhanceProjectsWithAI = async (projects, jobData) => {
 };
 
 /**
+ * Enhance one project description with ATS keywords for resume preview
+ * @param {Object} data - { title, description, technologies, job_title, required_skills }
+ * @returns {Promise} - Enhanced description response
+ */
+export const enhanceProjectDescriptionWithAI = async (data) => {
+  try {
+    const response = await api.post('/resume/enhance-project-description', data);
+    return response.data;
+  } catch (error) {
+    console.error('Error enhancing project description:', error);
+    throw error;
+  }
+};
+
+/**
+ * Enhance one internship/work experience description with ATS keywords
+ * @param {Object} data - { company, position, duration, description, job_title, required_skills }
+ * @returns {Promise} - Enhanced description response
+ */
+export const enhanceInternshipDescriptionWithAI = async (data) => {
+  try {
+    const response = await api.post('/resume/enhance-internship-description', data);
+    return response.data;
+  } catch (error) {
+    console.error('Error enhancing internship description:', error);
+    throw error;
+  }
+};
+
+/**
+ * Enhance one achievement statement with ATS keywords
+ * @param {Object} data - { achievement, job_title, required_skills, previous_enhanced_description, generation_count }
+ * @returns {Promise} - Enhanced achievement response
+ */
+export const enhanceAchievementWithAI = async (data) => {
+  try {
+    const response = await api.post('/resume/enhance-achievement', data);
+    return response.data;
+  } catch (error) {
+    console.error('Error enhancing achievement:', error);
+    throw error;
+  }
+};
+
+/**
  * Generate professional summary with AI
  * @param {Object} studentData - Student profile data
  * @param {Object} jobData - Job data
@@ -330,7 +407,7 @@ export const enhanceProjectsWithAI = async (projects, jobData) => {
  */
 export const generateSummaryWithAI = async (studentData, jobData) => {
   try {
-    const response = await api.post('/resume-builder/build', {
+    const response = await api.post('/resume/build', {
       job_title: jobData.job_title,
       job_description: jobData.job_description,
       student_data: studentData
@@ -339,6 +416,52 @@ export const generateSummaryWithAI = async (studentData, jobData) => {
     return response.data.resume?.professional_summary || studentData.summary;
   } catch (error) {
     console.error('Error generating summary:', error);
+    throw error;
+  }
+};
+
+// ========== PROFILE & SETTINGS SERVICES ==========
+
+/**
+ * Get current user profile data
+ * @returns {Promise} - User profile data including academic details
+ */
+export const getCurrentUserWithProfile = async () => {
+  try {
+    const response = await api.get('/users/me');
+    return response.data;
+  } catch (error) {
+    console.error('Error fetching user profile:', error);
+    throw error;
+  }
+};
+
+/**
+ * Update user profile (email, phone, skills)
+ * @param {Object} data - { email, phone, skills }
+ * @returns {Promise} - Update response
+ */
+export const updateUserProfile = async (data) => {
+  try {
+    const response = await api.put('/users/me/profile', data);
+    return response.data;
+  } catch (error) {
+    console.error('Error updating profile:', error);
+    throw error;
+  }
+};
+
+/**
+ * Change user password
+ * @param {Object} data - { old_password, new_password }
+ * @returns {Promise} - Change password response
+ */
+export const changePassword = async (data) => {
+  try {
+    const response = await api.post('/users/me/change-password', data);
+    return response.data;
+  } catch (error) {
+    console.error('Error changing password:', error);
     throw error;
   }
 };
@@ -381,6 +504,8 @@ export default {
   // Resume (existing)
   getStudentRegistrationDetails,
   getSavedResumeData,
+    getResumeLanguages,
+    getResumeSkills,
   saveResumeData,
   updateResumeData,
   deleteResumeData,
@@ -393,6 +518,9 @@ export default {
   extractKeywordsFromJD,
   getATSScore,
   enhanceProjectsWithAI,
+  enhanceProjectDescriptionWithAI,
+  enhanceInternshipDescriptionWithAI,
+  enhanceAchievementWithAI,
   generateSummaryWithAI,
   
   // Utility

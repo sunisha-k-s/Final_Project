@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from "react";
-import interviewApi from "../../../api/interviewApi";
-import useAuth from "../../../hooks/useAuth"; // FIXED HERE
+import { getMyInterviews } from "../../../api/interviewApi";
+import useAuth from "../../../hooks/useAuth";
 
 const InterviewFeedback = () => {
   const { user } = useAuth();
@@ -9,8 +9,8 @@ const InterviewFeedback = () => {
 
   useEffect(() => {
     if (!user) return;
-    interviewApi.getStudentInterviews(user.id)
-      .then((data) => setHistory(data))
+    getMyInterviews()
+      .then((data) => setHistory(data || []))
       .catch((err) => console.log(err))
       .finally(() => setLoading(false));
   }, [user]);
@@ -26,10 +26,23 @@ const InterviewFeedback = () => {
       ) : (
         history.map((i) => (
           <div key={i.id} className="card">
-            <p><b>Date:</b> {new Date(i.dateTime).toLocaleString()}</p>
-            <p><b>Trainer:</b> {i.trainerName || "—"}</p>
-            <p><b>Feedback:</b> {i.feedback || "Not provided yet"}</p>
-            <p><b>Rating:</b> {i.rating || "—"}</p>
+            <p>
+              <b>Date:</b>{" "}
+              {i.date ? new Date(`${i.date} ${i.time || "00:00:00"}`).toLocaleString() : "-"}
+            </p>
+
+            <p>
+              <b>Trainer:</b> {i.trainer?.name || i.trainer_name || "-"}
+            </p>
+
+            <p>
+              <b>Score:</b>{" "}
+              {i.score !== null && i.score !== undefined ? `${i.score} / 100` : "Pending"}
+            </p>
+
+            <p>
+              <b>Comments:</b> {i.comments || i.feedback || "Feedback not provided yet"}
+            </p>
           </div>
         ))
       )}

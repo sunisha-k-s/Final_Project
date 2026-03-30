@@ -5,7 +5,7 @@ from sqlalchemy import text
 import app.models  # Ensure all SQLAlchemy models are registered
 from app.database.database import engine
 from app.database.base import Base
-from app.routers import auth, user, trainers, admins, quizzes, company_quiz, quiz_generator, chatbot, resumes
+from app.routers import auth, user, trainers, admins, quizzes, company_quiz, quiz_generator, chatbot, resumes, interviews
 
 # -------------------------
 # Create FastAPI app
@@ -62,6 +62,40 @@ def _ensure_resume_columns() -> None:
 
 _ensure_resume_columns()
 
+
+def _ensure_interview_columns() -> None:
+    """Add missing interview/notification columns for older PostgreSQL databases."""
+    if engine.url.get_backend_name() != "postgresql":
+        return
+
+    ddl_statements = [
+        "ALTER TABLE interviews ADD COLUMN IF NOT EXISTS trainer_id INTEGER",
+        "ALTER TABLE interviews ADD COLUMN IF NOT EXISTS date DATE",
+        "ALTER TABLE interviews ADD COLUMN IF NOT EXISTS time TIME",
+        "ALTER TABLE interviews ADD COLUMN IF NOT EXISTS position VARCHAR(100)",
+        "ALTER TABLE interviews ADD COLUMN IF NOT EXISTS notes TEXT",
+        "ALTER TABLE interviews ADD COLUMN IF NOT EXISTS status VARCHAR(20)",
+        "ALTER TABLE interviews ADD COLUMN IF NOT EXISTS join_link VARCHAR",
+        "ALTER TABLE interviews ADD COLUMN IF NOT EXISTS feedback_score INTEGER",
+        "ALTER TABLE interviews ALTER COLUMN status SET DEFAULT 'available'",
+        "CREATE TABLE IF NOT EXISTS notifications ("
+        "id SERIAL PRIMARY KEY, "
+        "user_id INTEGER NOT NULL REFERENCES users(id), "
+        "interview_id INTEGER NOT NULL REFERENCES interviews(id), "
+        "message VARCHAR NOT NULL, "
+        "created_at TIMESTAMP WITHOUT TIME ZONE NOT NULL DEFAULT now()"
+        ")",
+        "CREATE INDEX IF NOT EXISTS ix_notifications_user_id ON notifications(user_id)",
+        "CREATE INDEX IF NOT EXISTS ix_notifications_interview_id ON notifications(interview_id)",
+    ]
+
+    with engine.begin() as conn:
+        for ddl in ddl_statements:
+            conn.execute(text(ddl))
+
+
+_ensure_interview_columns()
+
 # -------------------------
 # Include Routers
 # -------------------------
@@ -74,6 +108,7 @@ app.include_router(company_quiz.router)
 app.include_router(quiz_generator.router)  # ✅ NEW: Gemini → DB Quiz Generator
 app.include_router(chatbot.router)  # ✅ NEW: Chatbot with Gemini AI
 app.include_router(resumes.router)
+app.include_router(interviews.router)
 
 # -------------------------
 # Root Endpoint

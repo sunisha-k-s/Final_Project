@@ -1,36 +1,43 @@
 import React, { useState, useEffect } from "react";
 import "@/styles/QuizStyles.css";
 import { useParams, useNavigate } from "react-router-dom";
-import "@/utils/questionsData.js";
+import { fetchQuizById, submitQuizAnswers } from "../../../api/quizApi";
 
 export default function QuizzAttempt() {
   const { id } = useParams();
   const navigate = useNavigate();
 
-  // MAP ID → Topic Key
-  const topicKey =
-    id === "1" ? "aptitude" :
-    id === "2" ? "java" :
-    "python";
-
-  const questions = questionsData[topicKey] || [];
-
-  // TIMER (10 minutes)
-  const [timeLeft, setTimeLeft] = useState(600);
+  const [quiz, setQuiz] = useState(null);
+  const [questions, setQuestions] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [timeLeft, setTimeLeft] = useState(900); // 15 mins default
+  const [startedAt, setStartedAt] = useState(new Date().toISOString());
 
   // QUIZ STATES
   const [index, setIndex] = useState(0);
-  const [selected, setSelected] = useState(
-    JSON.parse(localStorage.getItem("quiz-progress"))?.selected || {}
-  );
+  const [selected, setSelected] = useState({});
 
-  // AUTO-SAVE ANSWERS
   useEffect(() => {
-    localStorage.setItem("quiz-progress", JSON.stringify({ selected }));
-  }, [selected]);
+    const loadQuiz = async () => {
+      try {
+        setLoading(true);
+        const data = await fetchQuizById(id);
+        setQuiz(data);
+        setQuestions(data?.questions || []);
+        setStartedAt(new Date().toISOString());
+      } catch (err) {
+        setError(err?.response?.data?.detail || "Failed to load quiz");
+      } finally {
+        setLoading(false);
+      }
+    };
+    loadQuiz();
+  }, [id]);
 
   // TIMER RUNNER
   useEffect(() => {
+    if (loading || questions.length === 0) return;
     if (timeLeft <= 0) {
       handleSubmit();
       return;
@@ -38,13 +45,13 @@ export default function QuizzAttempt() {
 
     const t = setInterval(() => setTimeLeft((s) => s - 1), 1000);
     return () => clearInterval(t);
-  }, [timeLeft]);
+  }, [timeLeft, loading, questions.length]);
 
   const q = questions[index];
 
   const formatTime = (sec) => {
     const m = Math.floor(sec / 60);
-    const s = sec % 10;
+    const s = sec % 60;
     return `${m}:${s < 10 ? "0" : ""}${s}`;
   };
 
@@ -57,19 +64,30 @@ export default function QuizzAttempt() {
     if (index > 0) setIndex(index - 1);
   };
 
-  const handleSubmit = () => {
-    let score = 0;
+  const handleSubmit = async () => {
+    try {
+      const answers = questions.map((item) => ({
+        question_id: item.question_id,
+        selected_answer: selected[item.question_id] || "",
+      }));
 
-    questions.forEach((q, i) => {
-      if (selected[i] === q.answer) score++;
-    });
+      const totalTimeSec = 900 - timeLeft;
+      const result = await submitQuizAnswers(id, answers, startedAt, totalTimeSec);
 
-    localStorage.removeItem("quiz-progress");
-
-    navigate("/student/quiz/result", {
-      state: { score, total: questions.length },
-    });
+      navigate("/student/quiz/result", {
+        state: {
+          result,
+          quizTitle: `${quiz?.company || "Assessment"} - ${quiz?.topic || "Quiz"}`,
+        },
+      });
+    } catch (err) {
+      alert(err?.response?.data?.detail || "Failed to submit quiz");
+    }
   };
+
+  if (loading) return <div className="quiz-attempt"><p>Loading quiz...</p></div>;
+  if (error) return <div className="quiz-attempt"><p style={{ color: "#dc2626" }}>{error}</p></div>;
+  if (!q) return <div className="quiz-attempt"><p>No questions found.</p></div>;
 
   return (
     <div className="quiz-attempt">
@@ -113,18 +131,18 @@ export default function QuizzAttempt() {
             fontSize: "14px"
           }}
         >
-          {q.difficulty}
+          {quiz?.difficulty || "Mixed"}
         </span>
       </div>
 
-      <div className="question-box">{q.q}</div>
+      <div className="question-box">{q.question}</div>
 
       <div className="options-list">
-        {q.options.map((opt, i) => (
+        {(q.options || []).map((opt, i) => (
           <div
             key={i}
-            className={`option-card ${selected[index] === i ? "selected" : ""}`}
-            onClick={() => setSelected({ ...selected, [index]: i })}
+            className={`option-card ${selected[q.question_id] === opt ? "selected" : ""}`}
+            onClick={() => setSelected({ ...selected, [q.question_id]: opt })}
           >
             {opt}
           </div>

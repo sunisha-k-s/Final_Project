@@ -17,6 +17,7 @@ const RegisterWizard = () => {
     // STEP 1 – Account
     name: "",
     email: "",
+    phone: "",
     password: "",
     confirmPassword: "",
 
@@ -28,6 +29,7 @@ const RegisterWizard = () => {
     college: "",
     course: "",
     branch: "",
+    ktuId: "",
     currentYear: "",
     graduationYear: "",
     cgpa: "",

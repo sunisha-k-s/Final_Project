@@ -1,0 +1,24 @@
+.trainer-layout .layout-main {
+  padding: 24px;
+  background: #f8fafc;
+}
+
+.trainer-layout .layout-body {
+  overflow: hidden;
+}
+
+.trainer-layout .trainer-page-container {
+  max-width: 1140px;
+}
+
+@media (max-width: 900px) {
+  .trainer-layout .layout-main {
+    padding: 18px;
+  }
+}
+
+@media (max-width: 560px) {
+  .trainer-layout .layout-main {
+    padding: 12px;
+  }
+}

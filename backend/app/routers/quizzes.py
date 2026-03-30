@@ -31,15 +31,17 @@ from app.services.ai_question_generator import generate_questions_for_company
 from app.services.question_bank_service import question_bank_service
 from app.database.session import get_db
 from app.core.dependencies import admin_required
+from app.dependencies.auth import get_current_user
 from app.models.quiz import Quiz
 from app.models.quiz_result import QuizResult
 from app.models.question import Question
+from app.models.user import User
 from app.utils.logger import logger
 from app.utils.question_bank import get_company_tracks, get_categories_for_company
 
 # ✅ DEFINE ROUTER
 router = APIRouter(
-    prefix="/api/quizzes",
+    prefix="/quizzes",
     tags=["Quizzes"]
 )
 
@@ -431,7 +433,12 @@ def fetch_quiz(quiz_id: int, db: Session = Depends(get_db)):
 
 # ✅ SUBMIT QUIZ ANSWERS
 @router.post("/{quiz_id}/submit", response_model=QuizResultResponse)
-def submit_quiz(quiz_id: int, request: QuizSubmitRequest, db: Session = Depends(get_db)):
+def submit_quiz(
+    quiz_id: int,
+    request: QuizSubmitRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
     """Submit answers and get evaluation"""
     quiz = db.query(Quiz).filter(Quiz.id == quiz_id).first()
     if not quiz:
@@ -473,7 +480,7 @@ def submit_quiz(quiz_id: int, request: QuizSubmitRequest, db: Session = Depends(
     # Store result
     result = QuizResult(
         quiz_id=quiz_id,
-        user_id=None,  # Anonymous for now (can add user context later)
+        user_id=current_user.id,
         score=score,
         total=total,
         percentage=percentage,

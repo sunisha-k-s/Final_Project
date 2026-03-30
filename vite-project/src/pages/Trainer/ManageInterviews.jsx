@@ -1,151 +1,199 @@
 import React, { useEffect, useState } from "react";
-import interviewApi from "../../api/interviewApi";
-import InterviewWindow from "../../components/UI/InterviewWindow";
+import {
+  createInterviewSlot,
+  getTrainerNotifications,
+} from "../../api/interviewApi";
 import useAuth from "../../hooks/useAuth";
+import "../../styles/TrainerManageInterviews.css";
 
 const ManageInterviews = () => {
-  const { user } = useAuth();
-
-  const [slots, setSlots] = useState([]);
-  const [selectedInterview, setSelectedInterview] = useState(null);
-
-  const [showForm, setShowForm] = useState(false);
+  const auth = useAuth();
+  const user = auth?.user;
+  const [notifications, setNotifications] = useState([]);
+  const [showCreateSlot, setShowCreateSlot] = useState(false);
   const [slotDate, setSlotDate] = useState("");
-  const [slotTime, setSlotTime] = useState("");
+  const [slotTimeFrom, setSlotTimeFrom] = useState("");
+  const [slotTimeTo, setSlotTimeTo] = useState("");
   const [position, setPosition] = useState("");
-  const [questions, setQuestions] = useState("");
+  const [notes, setNotes] = useState("");
 
-  const loadSlots = () => {
-    if (!user) return;
-    interviewApi.getTrainerInterviews(user.id)
-      .then((data) => setSlots(data))
-      .catch((err) => console.log(err));
+  const formatTime = (timestamp) => {
+    if (!timestamp) return "";
+    return new Date(timestamp).toLocaleString();
   };
 
-  useEffect(() => {
-    loadSlots();
-  }, [user]);
+  const convertTo12Hour = (time24) => {
+    if (!time24) return "";
+    const [hours, minutes] = time24.split(":").map(Number);
+    const ampm = hours >= 12 ? "PM" : "AM";
+    const hours12 = hours % 12 || 12;
+    return `${hours12}:${String(minutes).padStart(2, "0")} ${ampm}`;
+  };
 
-  const createSlot = async () => {
-    if (!slotDate || !slotTime || !position) {
-      alert("Please fill all required fields.");
+  // Split time range into 30-minute slots
+  const splitTimeslots = (timeFromStr, timeToStr) => {
+    const [fromHour, fromMin] = timeFromStr.split(":").map(Number);
+    const [toHour, toMin] = timeToStr.split(":").map(Number);
+
+    const fromMinutes = fromHour * 60 + fromMin;
+    const toMinutes = toHour * 60 + toMin;
+
+    if (fromMinutes >= toMinutes) {
+      throw new Error("Start time must be before end time.");
+    }
+
+    const slots = [];
+    for (let i = fromMinutes; i < toMinutes; i += 30) {
+      const slotStart = i;
+      const slotEnd = Math.min(i + 30, toMinutes);
+
+      if (slotStart < toMinutes) {
+        const startHour = Math.floor(slotStart / 60);
+        const startMin = slotStart % 60;
+        const endHour = Math.floor(slotEnd / 60);
+        const endMin = slotEnd % 60;
+
+        slots.push({
+          time_from: `${String(startHour).padStart(2, "0")}:${String(startMin).padStart(2, "0")}:00`,
+          time_to: `${String(endHour).padStart(2, "0")}:${String(endMin).padStart(2, "0")}:00`,
+        });
+      }
+    }
+    return slots;
+  };
+
+  const loadNotifications = () => {
+    if (!user) return;
+    getTrainerNotifications().then(setNotifications).catch((err) => console.error(err));
+  };
+
+  const handleCreateSlot = async () => {
+    if (!slotDate || !slotTimeFrom || !slotTimeTo || !position) {
+      alert("Please fill Date, Time From, Time To, and Position.");
       return;
     }
 
-    const dateTime = new Date(`${slotDate}T${slotTime}`).toISOString();
-
-    const payload = {
-      trainerId: user.id,
-      dateTime,
-      position,
-      questions,
-    };
-
     try {
-      await interviewApi.createSlot(payload);
-      alert("Slot Created Successfully!");
+      const slots = splitTimeslots(slotTimeFrom, slotTimeTo);
+
+      // Create each 30-minute slot
+      for (const slot of slots) {
+        await createInterviewSlot({
+          date: slotDate,
+          time_from: slot.time_from,
+          time_to: slot.time_to,
+          position,
+          notes,
+        });
+      }
 
       setSlotDate("");
-      setSlotTime("");
+      setSlotTimeFrom("");
+      setSlotTimeTo("");
       setPosition("");
-      setQuestions("");
-      setShowForm(false);
-
-      loadSlots();
+      setNotes("");
+      setShowCreateSlot(false);
+      loadNotifications();
+      alert(`${slots.length} slot(s) created successfully.`);
     } catch (error) {
-      console.log(error);
-      alert("Failed to create slot.");
+      console.error(error);
+      alert(error?.message || "Failed to create slot.");
     }
   };
 
+  useEffect(() => {
+    loadNotifications();
+  }, [user]);
+
   return (
     <div className="page trainer-manage-interviews">
-
-      {/* PAGE HEADER */}
       <div className="page-header">
-        <h2>Manage Interviews</h2>
-        <button className="create-slot-btn" onClick={() => setShowForm(true)}>
-          + Create Slot
-        </button>
+        <div className="page-header-top">
+          <h2>Interview Notifications</h2>
+          <button className="create-slot-btn" onClick={() => setShowCreateSlot(true)}>
+            + Create Slot
+          </button>
+        </div>
+        <p className="notifications-subtitle">Live updates from your booked interview slots</p>
       </div>
 
-      {/* MODAL */}
-      {showForm && (
+      {showCreateSlot && (
         <>
-          <div className="modal-overlay" onClick={() => setShowForm(false)}></div>
-
-          <div className="modal-container">
-            <h2>Create New Interview Slot</h2>
+          <div className="trainer-slot-modal-overlay" onClick={() => setShowCreateSlot(false)}></div>
+          <div className="trainer-slot-modal" onClick={(event) => event.stopPropagation()}>
+            <h3>Create New Interview Slot</h3>
 
             <label>Date *</label>
-            <input
-              type="date"
-              value={slotDate}
-              onChange={(e) => setSlotDate(e.target.value)}
-            />
+            <input type="date" value={slotDate} onChange={(e) => setSlotDate(e.target.value)} />
 
-            <label>Time *</label>
-            <input
-              type="time"
-              value={slotTime}
-              onChange={(e) => setSlotTime(e.target.value)}
-            />
+            <label>Time From *</label>
+            <input type="time" value={slotTimeFrom} onChange={(e) => setSlotTimeFrom(e.target.value)} />
+
+            <label>Time To *</label>
+            <input type="time" value={slotTimeTo} onChange={(e) => setSlotTimeTo(e.target.value)} />
+            <p style={{ fontSize: "0.85rem", color: "#666", margin: "4px 0 12px 0" }}>
+              30-minute slots will be auto-created
+            </p>
 
             <label>Position *</label>
-            <select
-              value={position}
-              onChange={(e) => setPosition(e.target.value)}
-            >
+            <select value={position} onChange={(e) => setPosition(e.target.value)}>
               <option value="">Select Position</option>
               <option value="HR Interview">HR Interview</option>
               <option value="Technical Interview">Technical Interview</option>
-              <option value="Domain-Specific">Domain-Specific</option>
+              <option value="Domain-Specific Interview">Domain-Specific Interview</option>
             </select>
 
-            <label>Optional Questions / Notes</label>
+            <label>Notes</label>
             <textarea
-              placeholder="Enter notes..."
-              value={questions}
-              onChange={(e) => setQuestions(e.target.value)}
+              placeholder="Optional notes for this slot"
+              value={notes}
+              onChange={(e) => setNotes(e.target.value)}
             ></textarea>
 
-            <div className="modal-buttons">
-              <button className="btn btn-primary" onClick={createSlot}>Create Slot</button>
-              <button className="btn btn-secondary" onClick={() => setShowForm(false)}>Close</button>
+            <div className="trainer-slot-modal-actions">
+              <button className="notifications-refresh-btn" onClick={handleCreateSlot}>
+                Create Slot
+              </button>
+              <button className="slot-cancel-btn" onClick={() => setShowCreateSlot(false)}>
+                Cancel
+              </button>
             </div>
           </div>
         </>
       )}
 
-      {/* SLOT LIST */}
-      <h3>Your Scheduled Slots</h3>
-
-      {slots.length === 0 ? (
-        <p>No interviews scheduled yet.</p>
-      ) : (
-        slots.map((slot) => (
-          <div key={slot.id} className="card slot-card">
-            <p><b>Date:</b> {new Date(slot.dateTime).toLocaleString()}</p>
-            <p><b>Position:</b> {slot.position}</p>
-            <p><b>Student:</b> {slot.studentName || "Not Booked"}</p>
-
-            <button
-              className="btn"
-              onClick={() => setSelectedInterview(slot.id)}
-            >
-              Join Interview
+      <div className="notifications-panel card">
+        <div className="notifications-toolbar">
+          <h3>Notifications</h3>
+          <div className="notifications-toolbar-right">
+            <span className="notifications-count">{notifications.length}</span>
+            <button onClick={loadNotifications} className="notifications-refresh-btn">
+              Refresh
             </button>
           </div>
-        ))
-      )}
+        </div>
 
-      {selectedInterview && (
-        <InterviewWindow
-          interviewId={selectedInterview}
-          role="trainer"
-          onEnd={() => setSelectedInterview(null)}
-        />
-      )}
+        {notifications.length === 0 ? (
+          <div className="notifications-empty">
+            <p>No notifications yet</p>
+            <span>When students book a slot, updates will appear here.</span>
+          </div>
+        ) : (
+          <div className="notifications-list">
+            {notifications.map((n) => (
+              <article key={n.id} className="notification-item">
+                <div className="notification-dot" aria-hidden="true"></div>
+                <div className="notification-content">
+                  <p className="message">{n.message}</p>
+                  <time className="meta" dateTime={n.created_at}>
+                    {formatTime(n.created_at)}
+                  </time>
+                </div>
+              </article>
+            ))}
+          </div>
+        )}
+      </div>
     </div>
   );
 };

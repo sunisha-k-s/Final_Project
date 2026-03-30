@@ -19,7 +19,7 @@ import './Resume.css';
 
 const ResumeBuilder = () => {
   // Existing state
-  const [step, setStep] = useState('template'); // 'template', 'credentials', 'job-input', 'preview', 'ai-optimize'
+  const [step, setStep] = useState('template'); // 'template', 'credentials', 'job-input', 'objective-select', 'preview', 'ai-optimize'
   const [templateType, setTemplateType] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
@@ -39,6 +39,10 @@ const ResumeBuilder = () => {
   const [aiOptimizedResume, setAiOptimizedResume] = useState(null);
   const [aiLoading, setAiLoading] = useState(false);
   const [aiError, setAiError] = useState('');
+  const [objectiveBuildCount, setObjectiveBuildCount] = useState(0);
+  const [objectiveSuggestions, setObjectiveSuggestions] = useState([]);
+  const [selectedObjective, setSelectedObjective] = useState('');
+  const [customObjective, setCustomObjective] = useState('');
 
   // Existing resume data state
   const [resumeData, setResumeData] = useState({
@@ -62,7 +66,9 @@ const ResumeBuilder = () => {
       title: '',
       technologies: '',
       description: '',
-      github: ''
+      github: '',
+      enhanced_description: '',
+      use_enhanced_description: false,
     }],
     certifications: [{
       name: '',
@@ -164,57 +170,80 @@ const ResumeBuilder = () => {
 
   // Map registration data to resume format
   const mapRegistrationToResume = (studentData) => {
-    // Convert skills string to array
-    const skillsArray = typeof studentData.skills === 'string'
-      ? studentData.skills.split(',').map(s => s.trim())
-      : Array.isArray(studentData.skills)
-        ? studentData.skills
+    const profile = studentData?.profile || {};
+    const resume = studentData?.resume || {};
+    const user = studentData?.user || {};
+
+    const resumeSkillsRaw = resume.technical_skills || [];
+    const profileSkillsRaw = profile.skills || [];
+
+    const resumeSkills = typeof resumeSkillsRaw === 'string'
+      ? resumeSkillsRaw.split(',').map((item) => item.trim()).filter(Boolean)
+      : Array.isArray(resumeSkillsRaw)
+        ? resumeSkillsRaw.filter(Boolean)
         : [];
 
+    const profileSkills = typeof profileSkillsRaw === 'string'
+      ? profileSkillsRaw.split(',').map((item) => item.trim()).filter(Boolean)
+      : Array.isArray(profileSkillsRaw)
+        ? profileSkillsRaw.filter(Boolean)
+        : [];
+
+    const skillsArray = Array.from(new Set([...resumeSkills, ...profileSkills]));
+
     return {
-      name: studentData.fullName || studentData.name || '',
-      email: studentData.email || '',
-      phone: studentData.phone || studentData.mobile || '',
-      location: studentData.location ||
-        `${studentData.city || ''}, ${studentData.state || ''}`.trim() ||
-        studentData.address || '',
+      name: user.name || studentData.fullName || studentData.name || '',
+      email: user.email || studentData.email || '',
+      phone: resume.phone || studentData.phone || studentData.mobile || '',
+      location: resume.address || studentData.location || studentData.address || '',
       linkedin: studentData.linkedin || studentData.linkedInUrl || '',
       github: studentData.github || studentData.githubUrl || studentData.portfolio || '',
-      job_objective: studentData.job_objective || studentData.jobRole || studentData.targetRole || '',
-      summary: studentData.summary || studentData.bio || studentData.about ||
-        `A passionate ${studentData.branch || 'software'} student with ${studentData.cgpa ? `a CGPA of ${studentData.cgpa}` : 'strong academic background'}.`,
+      job_objective: resume.job_role || resume.domain || studentData.job_objective || profile.jobRole || studentData.targetRole || '',
+      summary: resume.key_strength || studentData.summary || studentData.bio || studentData.about ||
+        `A passionate ${profile.branch || studentData.branch || 'software'} student with ${(profile.cgpa || studentData.cgpa) ? `a CGPA of ${profile.cgpa || studentData.cgpa}` : 'strong academic background'}.`,
       skills: skillsArray.join(', '),
       technical_skills: skillsArray,
       photo: studentData.photo || studentData.profilePhoto || studentData.avatar || null,
-      education: studentData.education && studentData.education.length > 0
-        ? studentData.education.map(edu => ({
-          school: edu.school || edu.college || edu.university || '',
-          branch: edu.branch || edu.course || edu.department || '',
-          cgpa: edu.cgpa?.toString() || edu.gpa?.toString() || '',
-          year: edu.year?.toString() || edu.graduationYear?.toString() || ''
+      education: [{
+        school: profile.college || profile.university || studentData.college || studentData.university || studentData.institution || '',
+        branch: profile.course || profile.branch || studentData.branch || studentData.course || studentData.department || '',
+        cgpa: profile.cgpa?.toString() || studentData.cgpa?.toString() || studentData.gpa?.toString() || '',
+        year: profile.graduation_year?.toString() ||
+          studentData.graduationYear?.toString() ||
+          studentData.passingYear?.toString() ||
+          studentData.yearOfGraduation?.toString() || ''
+      }],
+      projects: Array.isArray(studentData.projects) && studentData.projects.length > 0
+        ? studentData.projects.map((project) => ({
+          title: project.title || project.name || '',
+          technologies: Array.isArray(project.technologies)
+            ? project.technologies.join(', ')
+            : (project.technologies || ''),
+          description: project.description || '',
+          github: project.github || '',
+          enhanced_description: project.enhanced_description || '',
+          use_enhanced_description: Boolean(project.use_enhanced_description),
         }))
-        : [{
-          school: studentData.college || studentData.university || studentData.institution || '',
-          branch: studentData.branch || studentData.course || studentData.department || '',
-          cgpa: studentData.cgpa?.toString() || studentData.gpa?.toString() || '',
-          year: studentData.graduationYear?.toString() ||
-            studentData.passingYear?.toString() ||
-            studentData.yearOfGraduation?.toString() || ''
-        }],
-      projects: studentData.projects && studentData.projects.length > 0
-        ? studentData.projects
         : [{
           title: '',
           technologies: '',
           description: '',
-          github: ''
+          github: '',
+          enhanced_description: '',
+          use_enhanced_description: false,
         }],
-      certifications: studentData.certifications || [{
-        name: '',
-        organization: '',
-        year: ''
-      }],
-      achievements: studentData.achievements || []
+      certifications: Array.isArray(resume.certifications) && resume.certifications.length > 0
+        ? resume.certifications
+        : [{ name: '', organization: '', year: '' }],
+      achievements: Array.isArray(resume.achievements) && resume.achievements.length > 0
+        ? resume.achievements
+        : [''],
+      languages: Array.isArray(resume.languages) && resume.languages.length > 0
+        ? resume.languages
+        : [''],
+      internships: Array.isArray(resume.internships) && resume.internships.length > 0
+        ? resume.internships
+        : [{ company: '', position: '', duration: '', description: '' }]
     };
   };
 
@@ -234,8 +263,15 @@ const ResumeBuilder = () => {
       case 'job-input':
         setStep('credentials');
         break;
-      case 'preview':
+      case 'objective-select':
         setStep('job-input');
+        break;
+      case 'preview':
+        if (objectiveSuggestions.length > 0 && aiOptimizedResume) {
+          setStep('objective-select');
+        } else {
+          setStep('job-input');
+        }
         break;
       case 'ai-optimize':
         setStep('preview');
@@ -257,20 +293,29 @@ const ResumeBuilder = () => {
   // Handle credentials completion
   const handleCredentialsComplete = async (credentialsData) => {
     try {
+      const uniqueTechnicalSkills = Array.from(new Set((credentialsData.technical_skills || []).filter(Boolean)));
+      const uniqueSoftSkills = Array.from(new Set((credentialsData.soft_skills || []).filter(Boolean)));
+      const uniqueTools = Array.from(new Set((credentialsData.tools || []).filter(Boolean)));
+      const allPersistedSkills = Array.from(new Set([...uniqueTechnicalSkills, ...uniqueSoftSkills]));
+
       // Update resume data with credentials
-      setResumeData(credentialsData);
+      setResumeData({
+        ...credentialsData,
+        technical_skills: allPersistedSkills,
+        soft_skills: uniqueSoftSkills,
+        tools: uniqueTools,
+        skills: allPersistedSkills.join(', '),
+      });
 
       // Transform credentials to match backend SaveResumeRequest schema
       const payload = {
         phone: credentialsData.phone || '',
-        technical_skills: (credentialsData.skills || '')
-          .split(',')
-          .map(s => s.trim())
-          .filter(Boolean),
+        address: credentialsData.location || '',
+        technical_skills: allPersistedSkills,
         key_strength: credentialsData.summary || '',
         job_role: credentialsData.job_objective || '',
         domain: credentialsData.job_objective || '',
-        tools: [],
+        tools: uniqueTools,
         internships: (credentialsData.internships || []).filter(
           item => item.company || item.position || item.description
         ),
@@ -384,18 +429,26 @@ const ResumeBuilder = () => {
     setAiError('');
 
     try {
+      const nextObjectiveBuildCount = objectiveBuildCount + 1;
+      setObjectiveBuildCount(nextObjectiveBuildCount);
+
       // Prepare student data for AI
       const studentDataForAI = {
         name: resumeData.name,
         email: resumeData.email,
         phone: resumeData.phone,
         summary: resumeData.summary,
+        previous_objective: resumeData.job_objective || '',
+        previous_objective_suggestions: objectiveSuggestions,
+        objective_generation_count: nextObjectiveBuildCount,
         technical_skills: (resumeData.technical_skills && resumeData.technical_skills.length > 0)
           ? resumeData.technical_skills
           : (resumeData.skills || '').split(',').map(s => s.trim()).filter(s => s),
         projects: resumeData.projects.map(p => ({
           name: p.title,
-          description: p.description,
+          description: (p.use_enhanced_description && p.enhanced_description)
+            ? p.enhanced_description
+            : p.description,
           technologies: p.technologies ? p.technologies.split(',').map(t => t.trim()) : []
         })),
         achievements: resumeData.achievements,
@@ -420,6 +473,15 @@ const ResumeBuilder = () => {
           updatedResumeData.summary = result.resume.professional_summary;
         }
 
+        // Update objective using AI-generated objective or target title from JD
+        if (result.resume.career_objective) {
+          updatedResumeData.job_objective = result.resume.career_objective;
+        } else if (result.resume.target_job?.title) {
+          updatedResumeData.job_objective = `Seeking a ${result.resume.target_job.title} role to contribute with strong technical and problem-solving skills.`;
+        } else if (jobInput.jobTitle) {
+          updatedResumeData.job_objective = `Seeking a ${jobInput.jobTitle} role to contribute with strong technical and problem-solving skills.`;
+        }
+
         // Update skills with prioritized order
         if (result.resume.skills?.technical_skills) {
           updatedResumeData.technical_skills = result.resume.skills.technical_skills;
@@ -428,12 +490,28 @@ const ResumeBuilder = () => {
 
         // Update projects with enhanced descriptions
         if (result.resume.projects && result.resume.projects.length > 0) {
-          updatedResumeData.projects = result.resume.projects.map(p => ({
-            title: p.name || p.title,
-            description: p.description,
-            technologies: p.technologies ? p.technologies.join(', ') : '',
-            github: ''
-          }));
+          const existingProjects = Array.isArray(resumeData.projects) ? resumeData.projects : [];
+
+          updatedResumeData.projects = result.resume.projects.map((p, index) => {
+            const existing = existingProjects[index] || {};
+            const aiDescription = p.description || '';
+            const originalDescription = existing.description || aiDescription;
+            const preservedEnhanced = existing.enhanced_description || '';
+            const inferredEnhanced = (!preservedEnhanced && aiDescription && aiDescription !== originalDescription)
+              ? aiDescription
+              : '';
+
+            return {
+              title: p.name || p.title || existing.title || '',
+              description: originalDescription,
+              technologies: Array.isArray(p.technologies)
+                ? p.technologies.join(', ')
+                : (existing.technologies || ''),
+              github: existing.github || '',
+              enhanced_description: preservedEnhanced || inferredEnhanced,
+              use_enhanced_description: Boolean(existing.use_enhanced_description) || Boolean(inferredEnhanced && !existing.description),
+            };
+          });
         }
 
         // Update achievements
@@ -443,11 +521,21 @@ const ResumeBuilder = () => {
 
         setResumeData(updatedResumeData);
 
-        // Show success message
-        alert(`✅ Resume optimized! ATS Score: ${result.resume.ats_analysis?.score || 'N/A'}/100`);
+        const generatedSuggestions = Array.isArray(result.resume.objective_suggestions)
+          ? result.resume.objective_suggestions.filter(item => typeof item === 'string' && item.trim())
+          : [];
 
-        // Move to preview step to review changes
-        setStep('preview');
+        const fallbackObjective = updatedResumeData.job_objective || '';
+        const suggestionOptions = generatedSuggestions.length > 0
+          ? generatedSuggestions
+          : (fallbackObjective ? [fallbackObjective] : []);
+
+        setObjectiveSuggestions(suggestionOptions);
+        setSelectedObjective(suggestionOptions[0] || fallbackObjective);
+        setCustomObjective(suggestionOptions[0] || fallbackObjective);
+
+        // Move to objective selection before preview
+        setStep('objective-select');
       }
     } catch (err) {
       setAiError(err.message || 'AI resume building failed');
@@ -456,10 +544,27 @@ const ResumeBuilder = () => {
     }
   };
 
-  // Skip AI and go to form directly
-  const handleSkipAI = () => {
-    setStep('form');
+  const handleObjectivePick = (objectiveText) => {
+    setSelectedObjective(objectiveText);
+    setCustomObjective(objectiveText);
   };
+
+  const handleContinueToPreview = () => {
+    const finalObjective = (customObjective || selectedObjective || '').trim();
+    if (!finalObjective) {
+      setAiError('Please select or enter an objective before continuing');
+      return;
+    }
+
+    setResumeData((prev) => ({
+      ...prev,
+      job_objective: finalObjective,
+    }));
+
+    setStep('preview');
+  };
+
+
 
   // Render loading state
   if (loading) {
@@ -537,6 +642,7 @@ const ResumeBuilder = () => {
       {step === 'credentials' && (
         <ResumeCredentials
           initialData={resumeData}
+          templateType={templateType}
           onNext={handleCredentialsComplete}
           onBack={handleBack}
           loading={loading}
@@ -550,18 +656,70 @@ const ResumeBuilder = () => {
           setJobInput={setJobInput}
           jdFile={jdFile}
           onFileUpload={handleFileUpload}
+          onClearFile={() => setJdFile(null)}
           uploadProgress={uploadProgress}
           loading={aiLoading}
           error={aiError}
           jobAnalysis={jobAnalysis}
-          onAnalyze={handleAnalyzeJob}
           onBuildResume={handleBuildAIResume}
-          onSkip={handleSkipAI}
           onBack={handleBack}
         />
       )}
 
-      {/* Step 4: Resume Preview */}
+      {/* Step 4: Objective Selection */}
+      {step === 'objective-select' && (
+        <div className="objective-selection-container">
+          <div className="analyzer-header">
+            <h2>Select Career Objective</h2>
+            <p className="subtitle">Choose the Gemini-enhanced objective you want on your resume before preview.</p>
+          </div>
+
+          {aiError && (
+            <div className="error-message">{aiError}</div>
+          )}
+
+          <div className="objective-suggestions-grid">
+            {objectiveSuggestions.map((objectiveText, index) => (
+              <button
+                key={`${index}-${objectiveText.slice(0, 20)}`}
+                type="button"
+                className={`objective-card ${selectedObjective === objectiveText ? 'selected' : ''}`}
+                onClick={() => handleObjectivePick(objectiveText)}
+              >
+                <span className="objective-card-index">Option {index + 1}</span>
+                <p>{objectiveText}</p>
+              </button>
+            ))}
+          </div>
+
+          <div className="objective-editor-section">
+            <label htmlFor="custom-objective">Selected objective (editable)</label>
+            <textarea
+              id="custom-objective"
+              value={customObjective}
+              onChange={(e) => setCustomObjective(e.target.value)}
+              placeholder="Edit objective or write your own..."
+              rows={4}
+            />
+          </div>
+
+          <div className="objective-actions">
+            <button className="back-btn" onClick={handleBack}>Back</button>
+            <button
+              className="preview-btn"
+              onClick={handleBuildAIResume}
+              disabled={aiLoading}
+            >
+              {aiLoading ? 'Regenerating...' : 'Regenerate Suggestions'}
+            </button>
+            <button className="download-btn" onClick={handleContinueToPreview}>
+              Continue to Preview
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Step 5: Resume Preview */}
       {step === 'preview' && (
         <>
           <ResumePreview
@@ -584,7 +742,7 @@ const ResumeBuilder = () => {
         </>
       )}
 
-      {/* Step 5: AI Optimization Results (Optional) */}
+      {/* Step 6: AI Optimization Results (Optional) */}
       {step === 'ai-optimize' && aiOptimizedResume && (
         <AIResumeOptimizer
           aiResume={aiOptimizedResume}

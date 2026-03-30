@@ -79,13 +79,13 @@ const StudentAcademic = ({ data, setData, next, back }) => {
         <div className="form-column">
           <select name="university" value={data.university} onChange={handleChange}>
             <option value="">Select University</option>
-            <option value="KTU">APJ Abdul Kalam Technological University</option>
+            <option value="APJ Abdul Kalam Technological University">APJ Abdul Kalam Technological University</option>
           </select>
           {errors.university && <p className="error-text">{errors.university}</p>}
 
           <select name="college" value={data.college} onChange={handleChange}>
             <option value="">Select College</option>
-            <option value="GECI">Government Engineering College Idukki</option>
+            <option value="Government Engineering College Idukki">Government Engineering College Idukki</option>
           </select>
           {errors.college && <p className="error-text">{errors.college}</p>}
 
@@ -106,6 +106,13 @@ const StudentAcademic = ({ data, setData, next, back }) => {
             <option>Robotics and AI Engineering</option>
           </select>
           {errors.branch && <p className="error-text">{errors.branch}</p>}
+
+          <input
+            name="ktuId"
+            placeholder="KTU ID (Optional)"
+            value={data.ktuId}
+            onChange={handleChange}
+          />
         </div>
 
         <div className="form-column">

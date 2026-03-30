@@ -21,6 +21,12 @@ const Step1Account = ({ data, setData, next }) => {
       newErrors.email = "Enter a valid email address";
     }
 
+    if (!data.phone) {
+      newErrors.phone = "Phone number is required";
+    } else if (!/^\+?[0-9]{10,15}$/.test(data.phone.trim())) {
+      newErrors.phone = "Enter a valid phone number";
+    }
+
     if (!data.password) {
       newErrors.password = "Password is required";
     } else if (data.password.length < 8) {
@@ -62,6 +68,15 @@ const Step1Account = ({ data, setData, next }) => {
             onChange={handleChange}
           />
           {errors.email && <p className="error-text">{errors.email}</p>}
+
+          <input
+            name="phone"
+            type="tel"
+            placeholder="Phone Number"
+            value={data.phone}
+            onChange={handleChange}
+          />
+          {errors.phone && <p className="error-text">{errors.phone}</p>}
 
           <input
             name="password"

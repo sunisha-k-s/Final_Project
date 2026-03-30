@@ -30,8 +30,14 @@ const Login = () => {
 
       console.debug("Login successful response:", res);
 
-      // ✅ Always navigate to student dashboard
-      navigate("/student/dashboard", { replace: true });
+      // ✅ Navigate based on role
+      if (user?.role === "admin") {
+        navigate("/admin/dashboard", { replace: true });
+      } else if (user?.role === "trainer") {
+        navigate("/trainer/dashboard", { replace: true });
+      } else {
+        navigate("/student/dashboard", { replace: true });
+      }
 
     } catch (err) {
       setError(

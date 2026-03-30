@@ -17,7 +17,7 @@ const StepProgress = ({ step, role }) => {
                 isActive ? "active" : isCompleted ? "completed" : ""
               }`}
             >
-              {stepNumber}
+              {isCompleted ? "✓" : stepNumber}
             </div>
             <span className="step-label">{label}</span>
 

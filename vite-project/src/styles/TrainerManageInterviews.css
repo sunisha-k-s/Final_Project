@@ -1,0 +1,273 @@
+.trainer-manage-interviews {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.trainer-manage-interviews .page-header {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+}
+
+.page-header-top {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.trainer-manage-interviews .page-header h2 {
+  margin: 0;
+  font-size: 42px;
+  line-height: 1.1;
+  color: #0f172a;
+  letter-spacing: -0.02em;
+}
+
+.notifications-subtitle {
+  margin: 0;
+  font-size: 14px;
+  color: #5f6b7a;
+}
+
+.create-slot-btn {
+  border: 1px solid #0f766e;
+  background: #0f766e;
+  color: #ffffff;
+  border-radius: 10px;
+  padding: 9px 14px;
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.create-slot-btn:hover {
+  background: #115e59;
+}
+
+.trainer-slot-modal-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(15, 23, 42, 0.45);
+  backdrop-filter: blur(2px);
+  z-index: 1200;
+}
+
+.trainer-slot-modal {
+  position: fixed;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: min(520px, calc(100vw - 32px));
+  max-height: calc(100vh - 60px);
+  overflow-y: auto;
+  background: #ffffff;
+  border-radius: 14px;
+  border: 1px solid #dbe4ef;
+  box-shadow: 0 24px 60px rgba(15, 23, 42, 0.22);
+  padding: 18px;
+  z-index: 1210;
+}
+
+.trainer-slot-modal h3 {
+  margin: 0 0 12px;
+  font-size: 20px;
+  color: #0f172a;
+}
+
+.trainer-slot-modal label {
+  display: block;
+  margin: 8px 0 6px;
+  color: #334155;
+  font-weight: 600;
+  font-size: 13px;
+}
+
+.trainer-slot-modal input,
+.trainer-slot-modal select,
+.trainer-slot-modal textarea {
+  width: 100%;
+  padding: 10px 12px;
+  border-radius: 9px;
+  border: 1px solid #cbd5e1;
+  font-size: 14px;
+}
+
+.trainer-slot-modal textarea {
+  min-height: 88px;
+  resize: vertical;
+}
+
+.trainer-slot-modal-actions {
+  display: flex;
+  gap: 10px;
+  margin-top: 14px;
+}
+
+.trainer-slot-modal-actions button {
+  flex: 1;
+}
+
+.slot-cancel-btn {
+  border: 1px solid #cbd5e1;
+  background: #ffffff;
+  color: #334155;
+  border-radius: 10px;
+  padding: 8px 14px;
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.slot-cancel-btn:hover {
+  background: #f8fafc;
+}
+
+.notifications-panel {
+  border: 1px solid #d9e6f2;
+  border-radius: 16px;
+  background: linear-gradient(160deg, #ffffff, #f8fcff);
+  padding: 16px;
+}
+
+.notifications-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 14px;
+}
+
+.notifications-toolbar h3 {
+  margin: 0;
+  font-size: 24px;
+  color: #0f172a;
+}
+
+.notifications-toolbar-right {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.notifications-count {
+  min-width: 36px;
+  height: 36px;
+  padding: 0 10px;
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: #e0f2fe;
+  border: 1px solid #bae6fd;
+  color: #0369a1;
+  font-weight: 700;
+}
+
+.notifications-refresh-btn {
+  border: 1px solid #0f766e;
+  background: #0f766e;
+  color: #ffffff;
+  padding: 8px 14px;
+  border-radius: 10px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.notifications-refresh-btn:hover {
+  background: #115e59;
+}
+
+.notifications-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.notification-item {
+  position: relative;
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+  padding: 12px;
+  border-radius: 12px;
+  border: 1px solid #dbe4ef;
+  background: #ffffff;
+  box-shadow: 0 10px 24px rgba(15, 23, 42, 0.05);
+}
+
+.notification-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 999px;
+  background: #06b6d4;
+  box-shadow: 0 0 0 4px #ecfeff;
+  margin-top: 7px;
+  flex-shrink: 0;
+}
+
+.notification-content {
+  flex: 1;
+}
+
+.notification-item .message {
+  margin: 0;
+  color: #0f172a;
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.notification-item .meta {
+  display: inline-block;
+  margin-top: 7px;
+  color: #5f6b7a;
+  font-size: 12px;
+}
+
+.notifications-empty {
+  border: 1px dashed #bfdbfe;
+  border-radius: 12px;
+  padding: 16px;
+  background: #f8fbff;
+}
+
+.notifications-empty p {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 700;
+  color: #0f172a;
+}
+
+.notifications-empty span {
+  display: inline-block;
+  margin-top: 4px;
+  color: #5f6b7a;
+  font-size: 13px;
+}
+
+@media (max-width: 700px) {
+  .trainer-manage-interviews .page-header h2 {
+    font-size: 30px;
+  }
+
+  .page-header-top {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .notifications-toolbar {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 10px;
+  }
+
+  .trainer-slot-modal-actions {
+    flex-direction: column;
+  }
+
+  .notification-item .message {
+    font-size: 15px;
+  }
+}
